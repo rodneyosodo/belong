@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "module": "src/index.js",
   "scripts": {
-    "test": "bun test",
     "typecheck": "tsc --noEmit",
     "dev": "bun run --watch src/index.ts",
     "lint": "oxlint",

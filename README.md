@@ -118,14 +118,6 @@ bun run dev
 
 This starts both the frontend (port 5091) and backend (port 5090) with hot reload.
 
-### Tests
-
-The API tests need a PostgreSQL database that they may write to:
-
-```bash
-BELONG_TEST_DB_URI=postgresql://belong:belong@localhost:5432/belong_test bun run test
-```
-
 ## Docker Deployment
 
 ### Building images

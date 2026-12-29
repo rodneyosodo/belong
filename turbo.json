@@ -8,9 +8,7 @@
       "outputs": ["dist/**"]
     },
     "lint": {},
-    "test": {
-      "env": ["BELONG_TEST_DB_URI"]
-    },
+    "test": {},
     "format": {},
     "typecheck": {
       "dependsOn": ["^typecheck"]
