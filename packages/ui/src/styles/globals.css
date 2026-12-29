@@ -127,6 +127,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* A name can be one long word. */
+    overflow-wrap: break-word;
   }
   button:not(:disabled),
   [role='button']:not(:disabled) {

@@ -38,7 +38,7 @@ function JoinPage() {
   const next = { next: `/join/${token}` };
   return (
     <main className="flex min-h-svh items-center justify-center bg-[#F5F2E9] p-6">
-      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-[#D6D0BE] bg-[#FBFAF5] p-8 text-center">
+      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-[#DAD6C9] bg-[#FBFAF5] p-8 text-center">
         {error ? (
           <>
             <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold">
@@ -48,7 +48,7 @@ function JoinPage() {
           </>
         ) : (
           <>
-            <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-balance">
+            <h1 className="max-w-full font-['Playfair_Display_Variable'] text-2xl font-semibold text-balance">
               {invite ? `You’re invited to ${invite.tree_name}` : 'Opening your invitation…'}
             </h1>
             {invite && (
@@ -59,7 +59,11 @@ function JoinPage() {
               </p>
             )}
             {invite && !isPending && session && (
-              <PrimaryButton disabled={joining} onClick={join}>
+              <PrimaryButton
+                disabled={joining}
+                onClick={join}
+                className="h-auto min-h-9 max-w-full py-2 [overflow-wrap:anywhere] pointer-coarse:h-auto pointer-coarse:min-h-11"
+              >
                 Join as {session.user.name}
               </PrimaryButton>
             )}
@@ -68,14 +72,14 @@ function JoinPage() {
                 <Link
                   to="/signup"
                   search={next}
-                  className="inline-flex h-9 items-center rounded-lg bg-[#7D6B3D] px-4 text-sm font-semibold text-[#F5F2E9]"
+                  className="inline-flex h-9 items-center rounded-lg bg-[#2F5D4A] px-4 text-sm font-semibold text-[#F5F2E9]"
                 >
                   Create an account
                 </Link>
                 <Link
                   to="/login"
                   search={next}
-                  className="inline-flex h-9 items-center rounded-lg border border-[#D6D0BE] bg-white px-4 text-sm font-medium"
+                  className="inline-flex h-9 items-center rounded-lg border border-[#DAD6C9] bg-white px-4 text-sm font-medium"
                 >
                   Sign in
                 </Link>

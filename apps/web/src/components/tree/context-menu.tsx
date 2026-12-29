@@ -64,7 +64,9 @@ export type MenuRequest = { title: string; at: Point; items: MenuItem[] };
 export function Menu({ title, at, items, onClose }: MenuRequest & { onClose: () => void }) {
   return (
     <Popup role="menu" label={title} at={at} onClose={onClose} className="w-56 py-1">
-      <p className="truncate px-3 pt-1 pb-1.5 text-xs font-medium text-[#6B665E]">{title}</p>
+      <p title={title} className="truncate px-3 pt-1 pb-1.5 text-xs font-medium text-[#6B665E]">
+        {title}
+      </p>
       <div className="max-h-72 overflow-y-auto">
         {items.map((i, n) => (
           <button
@@ -78,7 +80,7 @@ export function Menu({ title, at, items, onClose }: MenuRequest & { onClose: () 
               const next = e.currentTarget[`${step}ElementSibling` as 'nextElementSibling'];
               (next as HTMLElement | null)?.focus();
             }}
-            className={`block w-full truncate px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9] focus:bg-[#F5F2E9] focus:outline-none pointer-coarse:py-3 ${i.danger ? 'text-red-700' : 'text-[#2D2926]'}`}
+            className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9] focus:bg-[#F5F2E9] focus:outline-none pointer-coarse:py-3 ${i.danger ? 'text-red-700' : 'text-[#2D2926]'}`}
             onClick={() => {
               onClose();
               i.onPick();

@@ -123,7 +123,7 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-12">
-          <Loader2 className="size-6 animate-spin text-[#7D6B3D]" />
+          <Loader2 className="size-6 animate-spin text-[#2F5D4A]" />
         </CardContent>
       </Card>
     );
@@ -157,7 +157,9 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
                   className="flex items-center justify-between gap-2 rounded-lg border px-4 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{inv.email}</p>
+                    <p title={inv.email} className="truncate text-sm font-medium">
+                      {inv.email}
+                    </p>
                     <p className="text-muted-foreground text-xs">
                       {inv.role === 'member' ? 'Can only view' : 'Can contribute'}
                     </p>
@@ -198,8 +200,15 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{member.user.name}</p>
-                      <p className="text-muted-foreground truncate text-xs">{member.user.email}</p>
+                      <p title={member.user.name} className="truncate text-sm font-medium">
+                        {member.user.name}
+                      </p>
+                      <p
+                        title={member.user.email}
+                        className="text-muted-foreground truncate text-xs"
+                      >
+                        {member.user.email}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

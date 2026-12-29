@@ -1,7 +1,7 @@
 import { mediaUrl } from './api';
-import { ageOf, isDeceased, lifespan } from './dates';
+import { ageOf, lifespan } from './dates';
 import { isPet, nameOf, type Family } from './family';
-import { CARD_H, CARD_W, edgeShape, familyColor, type Positions } from './layout';
+import { BAND_H, CARD_H, CARD_W, edgeShape, familyColor, nameSize, type Positions } from './layout';
 
 export type SceneOptions = {
   photos: boolean;
@@ -105,46 +105,62 @@ export function buildScene(
     const cx = CARD_W / 2;
     const id = `clip-${p.id}`;
     const color = familyColor(family, p.id);
+    const band = o.photos ? BAND_H : 10;
     const parts = [
-      `<rect width="${CARD_W}" height="${CARD_H}" rx="18" fill="#fff" stroke="${color}" stroke-width="2"/>`,
+      `<rect width="${CARD_W}" height="${CARD_H}" rx="18" fill="#fff"/>`,
+      `<path d="M 0 ${band} V 18 A 18 18 0 0 1 18 0 H ${CARD_W - 18} A 18 18 0 0 1 ${CARD_W} 18 V ${band} Z" fill="${color}" fill-opacity=".24"/>`,
+      `<rect width="${CARD_W}" height="${CARD_H}" rx="18" fill="none" stroke="${color}" stroke-width="1.5"/>`,
     ];
     const image = o.photos && p.avatar_url && images.get(p.avatar_url);
-    const top = o.photos ? 101 : 50;
     if (o.photos) {
       parts.push(
+        `<circle cx="${cx}" cy="${BAND_H}" r="35" fill="#fff"/>`,
+        `<clipPath id="${id}"><circle cx="${cx}" cy="${BAND_H}" r="32"/></clipPath>`,
         image
-          ? `<clipPath id="${id}"><circle cx="${cx}" cy="48" r="32"/></clipPath><image href="${escape(image)}" x="${cx - 32}" y="16" width="64" height="64" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`
-          : isPet(p)
-            ? text(cx, 56, 22, 600, color, '🐾')
-            : `<clipPath id="${id}"><circle cx="${cx}" cy="48" r="32"/></clipPath><g clip-path="url(#${id})"><path transform="translate(${cx - 32} 16)" d="${FIGURE}" fill="${color}"/></g>`,
-        `<circle cx="${cx}" cy="48" r="32" fill="none" stroke="${image ? color : '#E3DED0'}"/>`,
+          ? `<image href="${escape(image)}" x="${cx - 32}" y="${BAND_H - 32}" width="64" height="64" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`
+          : `<circle cx="${cx}" cy="${BAND_H}" r="32" fill="${color}" fill-opacity=".12"/>${
+              isPet(p)
+                ? text(cx, BAND_H + 8, 22, 600, color, '🐾')
+                : `<g clip-path="url(#${id})"><path transform="translate(${cx - 32} ${BAND_H - 32})" d="${FIGURE}" fill="${color}"/></g>`
+            }`,
       );
     }
-    let line = top;
-    for (const l of wrap(nameOf(p), 13, 600, CARD_W - 20, 2)) {
-      parts.push(text(cx, line, 13, 600, '#2D2926', l));
-      line += 16;
+
+    const age = o.ages && ageOf(p);
+    if (age) {
+      parts.push(
+        `<text x="11" y="19" font-size="11" font-weight="500" fill="#5E5954">${age.years}</text>`,
+      );
     }
-    const life = [
-      o.dates && lifespan(p),
-      o.ages && ageOf(p) && `${isDeceased(p) ? 'lived ' : ''}${ageOf(p)!.years} yrs`,
-    ].filter(Boolean);
-    if (life.length) {
-      parts.push(text(cx, line + 1, 11, 400, '#5E5954', life.join(' · ')));
-      line += 16;
-    }
+
+    type Row = { size: number; weight: number; fill: string; text: string; height: number };
+    const size = nameSize(nameOf(p));
+    const rows: Row[] = wrap(nameOf(p), size, 600, CARD_W - 20, 2).map((l) => ({
+      size,
+      weight: 600,
+      fill: '#2D2926',
+      text: l,
+      height: size * 1.2,
+    }));
+    const life = o.dates && lifespan(p);
+    if (life) rows.push({ size: 12, weight: 400, fill: '#5E5954', text: life, height: 16 });
     const clan = String(p.metadata?.clan ?? '').trim();
     if (o.clans && clan) {
-      parts.push(text(cx, line + 1, 10, 500, '#8C8782', wrap(clan, 10, 500, CARD_W - 20, 1)[0]));
-      line += 14;
+      const [short] = wrap(clan, 10, 500, CARD_W - 20, 1);
+      rows.push({ size: 10, weight: 500, fill: '#6B665E', text: short, height: 14 });
     }
+    // The text stands in the middle of what the portrait leaves free.
+    const top = o.photos ? BAND_H + 36 : band;
+    const free = () => CARD_H - 8 - top - rows.reduce((sum, r) => sum + r.height, 0);
     const note = o.notes && String(p.metadata?.notes || p.bio || '');
-    if (note) {
-      const room = Math.floor((CARD_H - line - 2) / 12);
-      for (const l of room > 0 ? wrap(note, 9.5, 400, CARD_W - 20, room) : []) {
-        parts.push(text(cx, line + 2, 9.5, 400, '#8C8782', l));
-        line += 12;
-      }
+    const room = Math.floor(free() / 12);
+    for (const l of note && room > 0 ? wrap(note, 9.5, 400, CARD_W - 20, room) : []) {
+      rows.push({ size: 9.5, weight: 400, fill: '#6B665E', text: l, height: 12 });
+    }
+    let line = top + free() / 2;
+    for (const r of rows) {
+      parts.push(text(cx, line + r.height * 0.76, r.size, r.weight, r.fill, r.text));
+      line += r.height;
     }
     out.push(`<g transform="translate(${x} ${y})">${parts.join('')}</g>`);
   }
@@ -157,8 +173,11 @@ export function buildScene(
   const titleSpace = o.title ? 70 : 0;
   const width = Math.max(...xs) + CARD_W - x0 + MARGIN * 2;
   if (o.title) {
+    // A long title is set smaller, down to a size that can still be read, and then cut.
+    const title = (size: number) => wrap(o.title!, size, 600, width - MARGIN * 2, 1)[0];
+    const size = [34, 28, 22].find((s) => !title(s).endsWith('…')) ?? 18;
     out.push(
-      `<text x="${x0 - MARGIN + width / 2}" y="${y0 - MARGIN - 20}" font-family="Playfair Display Variable, Playfair Display, Georgia, serif" font-size="34" font-weight="600" fill="#2D2926" text-anchor="middle">${escape(o.title)}</text>`,
+      `<text x="${x0 - MARGIN + width / 2}" y="${y0 - MARGIN - 20}" font-family="Playfair Display Variable, Playfair Display, Georgia, serif" font-size="${size}" font-weight="600" fill="#2D2926" text-anchor="middle">${escape(title(size))}</text>`,
     );
   }
   return {

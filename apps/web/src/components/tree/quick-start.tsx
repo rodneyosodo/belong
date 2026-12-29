@@ -51,7 +51,7 @@ export function QuickStart({ onDone }: { onDone: (id: string) => void }) {
   return (
     <form
       onSubmit={submit}
-      className="mt-4 flex w-80 max-w-full flex-col gap-3 rounded-2xl border border-[#D6D0BE] bg-[#FBFAF5] p-5 text-left"
+      className="mt-4 flex w-80 max-w-full flex-col gap-3 rounded-2xl border border-[#DAD6C9] bg-[#FBFAF5] p-5 text-left"
     >
       {field('Your name', you, setYou, true)}
       {field('Your mother (optional)', mother, setMother)}

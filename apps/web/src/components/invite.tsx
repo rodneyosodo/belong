@@ -136,7 +136,7 @@ export function InviteForm({
         {links.map((link) => (
           <div
             key={link.token}
-            className="flex flex-col gap-1 rounded-lg border border-[#D6D0BE] bg-white p-2"
+            className="flex flex-col gap-1 rounded-lg border border-[#DAD6C9] bg-white p-2"
           >
             <div className="flex items-center justify-between gap-2 pl-1 text-xs text-[#5E5954]">
               <span>
@@ -169,7 +169,7 @@ export function InviteForm({
       </div>
 
       <form
-        className="flex items-end gap-2 border-t border-[#EDEAD8] pt-4"
+        className="flex items-end gap-2 border-t border-[#ECEAE1] pt-4"
         onSubmit={(e) => {
           e.preventDefault();
           attempt(invite);

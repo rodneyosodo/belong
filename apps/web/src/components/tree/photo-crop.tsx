@@ -70,7 +70,7 @@ export function PhotoCrop({
         height={OUT}
         tabIndex={0}
         aria-label="Photo preview. Use the arrow keys to move it."
-        className="mx-auto cursor-grab touch-none rounded-full border-2 border-[#7D6B3D] active:cursor-grabbing"
+        className="mx-auto cursor-grab touch-none rounded-full border-2 border-[#2F5D4A] active:cursor-grabbing"
         style={{ width: VIEW, height: VIEW }}
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => e.buttons === 1 && move(e.movementX, e.movementY)}
@@ -95,7 +95,7 @@ export function PhotoCrop({
           step={0.05}
           value={zoom}
           onChange={(e) => setZoom(+e.target.value)}
-          className="flex-1 accent-[#7D6B3D]"
+          className="flex-1 accent-[#2F5D4A]"
         />
       </label>
       <div className="flex justify-end gap-2">

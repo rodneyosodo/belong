@@ -21,7 +21,7 @@ function ResetPasswordPage() {
           <AlertCircle className="size-7 text-red-600" />
         </div>
         <div className="flex flex-col items-center gap-1 text-center">
-          <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
+          <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold text-[#2D2926]">
             Invalid or missing token
           </h2>
           <p className="text-sm text-[#5E5954]">
@@ -30,7 +30,7 @@ function ResetPasswordPage() {
         </div>
         <Button
           onClick={() => useNavigate()({ to: '/forgot-password' })}
-          className="h-11 rounded-lg bg-[#7D6B3D] text-sm font-semibold text-[#F5F2E9] hover:bg-[#6A5A32]"
+          className="h-11 rounded-lg bg-[#2F5D4A] text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C]"
         >
           Request a new reset link
         </Button>

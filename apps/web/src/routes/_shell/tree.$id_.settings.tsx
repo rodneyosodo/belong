@@ -167,8 +167,14 @@ function TreeSettingsPage() {
                 <BreadcrumbLink href="/">Belong</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
-              <BreadcrumbItem>
-                <BreadcrumbLink href={`/tree/${id}`}>{tree.name}</BreadcrumbLink>
+              <BreadcrumbItem className="min-w-0">
+                <BreadcrumbLink
+                  href={`/tree/${id}`}
+                  title={tree.name}
+                  className="max-w-[40vw] truncate"
+                >
+                  {tree.name}
+                </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
@@ -179,7 +185,7 @@ function TreeSettingsPage() {
         </div>
       </header>
       <div className="flex flex-1 flex-col gap-6 p-6">
-        <h1 className="font-['Playfair_Display'] text-2xl font-semibold text-[#2D2926]">
+        <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-[#2D2926]">
           Tree Settings
         </h1>
 
@@ -266,7 +272,7 @@ function TreeSettingsPage() {
                     checked={isPublic}
                     onChange={(e) => setIsPublic(e.target.checked)}
                     disabled={!isOwner}
-                    className="size-4 rounded border-[#D6D0BE]"
+                    className="size-4 rounded border-[#DAD6C9]"
                   />
                   <span className="text-sm text-[#8C8782]">
                     Allow anyone with the link to view this tree

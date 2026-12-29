@@ -5,7 +5,7 @@ import { useTree } from '@/hooks/use-tree';
 import type { Person } from '@/lib/api';
 import { lifespan } from '@/lib/dates';
 import { isPhone } from '@/lib/device';
-import { lineageOf, nameOf } from '@/lib/family';
+import { lineageOf, nameOf, shorten } from '@/lib/family';
 import { accentOf, download } from '@/lib/scene';
 
 import { Empty, inputClass, SoftButton } from './ui';
@@ -19,6 +19,9 @@ const point = (r: number, degrees: number) => {
   const a = (degrees * Math.PI) / 180;
   return [r * Math.cos(a), r * Math.sin(a)].map((n) => n.toFixed(2)).join(' ');
 };
+
+/** How many letters fit across the circle in the middle. */
+const CENTER_FIT = 13;
 
 /** Ancestors as rings around one person: parents, grandparents, great-grandparents… */
 export function FanChart({
@@ -88,7 +91,7 @@ export function FanChart({
             max={6}
             value={rings}
             onChange={(e) => setRings(+e.target.value)}
-            className="accent-[#7D6B3D]"
+            className="accent-[#2F5D4A]"
           />
           {rings}
         </label>
@@ -139,7 +142,7 @@ export function FanChart({
                 : 12;
               const fit = Math.max(3, Math.floor(room / (font * 0.56)));
               const name = p ? nameOf(p) : '';
-              const label = name.length > fit ? `${name.slice(0, fit - 1)}…` : name;
+              const label = shorten(name, fit);
               const years = p ? lifespan(p) : '';
               const twoLines = years && (!radial || font >= 9) && years.length <= fit + 2;
               return (
@@ -151,7 +154,7 @@ export function FanChart({
                   <title>{p ? `${name} ${years}` : 'Not known'}</title>
                   <path
                     d={`M ${point(inner, a)} L ${point(outer, a)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, a + step)} L ${point(inner, a + step)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, a)} Z`}
-                    fill={p ? accentOf(p.gender) : '#EDEAD8'}
+                    fill={p ? accentOf(p.gender) : '#ECEAE1'}
                     fillOpacity={p ? 0.16 + 0.04 * (g % 2) : 0.35}
                     stroke="#fff"
                     strokeWidth={2}
@@ -180,16 +183,19 @@ export function FanChart({
               );
             });
           })}
-          <circle r={CENTER - 3} fill="#fff" stroke={accentOf(person.gender)} strokeWidth={2} />
-          <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={-4}>
-            {person.first_name || nameOf(person)}
-          </text>
-          <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={12}>
-            {person.first_name && person.last_name}
-          </text>
-          <text textAnchor="middle" fontSize={10} fill="#5E5954" y={28}>
-            {lifespan(person)}
-          </text>
+          <g>
+            <title>{`${nameOf(person)} ${lifespan(person)}`.trim()}</title>
+            <circle r={CENTER - 3} fill="#fff" stroke={accentOf(person.gender)} strokeWidth={2} />
+            <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={-4}>
+              {shorten(person.first_name || nameOf(person), CENTER_FIT)}
+            </text>
+            <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={12}>
+              {person.first_name && shorten(person.last_name, CENTER_FIT)}
+            </text>
+            <text textAnchor="middle" fontSize={10} fill="#5E5954" y={28}>
+              {lifespan(person)}
+            </text>
+          </g>
         </svg>
       </div>
     </div>

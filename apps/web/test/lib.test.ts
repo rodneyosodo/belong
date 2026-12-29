@@ -3,9 +3,17 @@ import { describe, expect, test } from 'bun:test';
 import type { Person, Relationship } from '../src/lib/api';
 import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/dates';
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
-import { Family, initialsOf, isYounger, nameOf, splitName } from '../src/lib/family';
+import { Family, initialsOf, isYounger, nameOf, shorten, splitName } from '../src/lib/family';
 import { findMatch, fromGedcomDate, parseGedcom, toGedcom, toGedcomDate } from '../src/lib/gedcom';
-import { autoLayout, CARD_H, CARD_W, edgeShape, familyColor, placeMissing } from '../src/lib/layout';
+import {
+  autoLayout,
+  CARD_H,
+  CARD_W,
+  edgeShape,
+  familyColor,
+  nameSize,
+  placeMissing,
+} from '../src/lib/layout';
 import { paginate, type PrintSetup } from '../src/lib/print';
 import { likelyClan, relationsFor } from '../src/lib/relate';
 import { buildScene } from '../src/lib/scene';
@@ -313,6 +321,30 @@ describe('a home with several wives', () => {
     expect(heart('w4').y).toBeLessThan(pos.w4.y);
     expect(heart('w2').y).toBe(pos.w2.y + CARD_H / 2);
   });
+
+  test('a marriage line hangs onto the top of a wife placed well below', () => {
+    const line = (y: number) =>
+      edgeShape(f, { mzee: { x: 0, y: 0 }, w1: { x: 400, y } }, 'mzee-spouse-w1', false)!;
+    expect(line(400).path).toStartWith(`M ${CARD_W} ${CARD_H / 2}`);
+    expect(line(400).path).toEndWith(`${400 + CARD_W / 2} 400`);
+    expect(line(100).path).toEndWith(`400 ${100 + CARD_H / 2}`);
+  });
+
+  test('it keeps clear of the line from the parents of the wife', () => {
+    const born = new Family(
+      ['a', 'b', 'mum'].map((id) => person(id)),
+      [rel('a', 'spouse', 'b'), rel('mum', 'child', 'b')],
+    );
+    const line = (x: number) =>
+      edgeShape(
+        born,
+        { a: { x: 0, y: 0 }, b: { x, y: 400 }, mum: { x, y: 100 } },
+        'a-spouse-b',
+        false,
+      )!;
+    expect(line(400).path).toEndWith(`${400 + CARD_W / 2 - 56} 400`);
+    expect(line(-400).path).toEndWith(`${-400 + CARD_W / 2 + 56} 400`);
+  });
 });
 
 describe('names, clans and new relatives', () => {
@@ -321,6 +353,19 @@ describe('names, clans and new relatives', () => {
     last_name: 'Obama',
     gender: 'male',
     metadata: { middle_name: 'Hussein Onyango', clan: 'Jok’Obama' },
+  });
+
+  test('a shortened name never ends in half a character', () => {
+    expect(shorten('Christopher田山', 13)).toBe('Christopher田山');
+    expect(shorten('Christopher𠮷田', 13)).toBe('Christopher𠮷田');
+    expect(shorten('Christopher𠮷田中', 13)).toBe('Christopher𠮷…');
+    expect(shorten('Wolfeschlegelstein', 13)).toBe('Wolfeschlege…');
+  });
+
+  test('a long name, or one long word, is set smaller on the card', () => {
+    expect(nameSize('Grace Were')).toBe(15);
+    expect(nameSize('Bernadette Christine Wanyama')).toBe(13);
+    expect(nameSize('Wolfeschlegelstein')).toBe(13);
   });
 
   test('people can have any number of names', () => {
@@ -684,7 +729,28 @@ describe('print', () => {
     expect(draw()).toContain('&#60;b&#62;&#38;');
     expect(draw()).not.toContain('Secret');
     expect(draw({ notes: true })).toContain('Secret');
-    expect(draw()).toContain('#C98A9B');
-    expect(draw({ hidden: new Set(['b']) })).not.toContain('#C98A9B');
+    expect(draw()).toContain('#C4748A');
+    // Ages read the same as on the canvas: a number, for the living and the dead.
+    const aged = buildScene(
+      new Family(
+        [
+          person('dead', { date_of_birth: '1931', date_of_death: '2014', is_deceased: true }),
+          person('alive', { date_of_birth: '1950' }),
+        ],
+        [],
+      ),
+      { dead: { x: 0, y: 0 }, alive: { x: 300, y: 0 } },
+      new Map(),
+      { ...o, ages: true, hidden: new Set<string>() },
+    ).body;
+    expect(aged).toContain('>83</text>');
+    expect(aged).toContain(`>${ageOf(person('alive', { date_of_birth: '1950' }))!.years}</text>`);
+    expect(aged).not.toMatch(/lived|yrs/);
+    // A long title is set smaller and cut, so it stays on the page.
+    expect(draw({ title: 'Were' })).toContain('font-size="34"');
+    const long = draw({ title: 'Wolfeschlegelstein '.repeat(12) });
+    expect(long).toContain('font-size="18"');
+    expect(long).toContain('…');
+    expect(draw({ hidden: new Set(['b']) })).not.toContain('#C4748A');
   });
 });

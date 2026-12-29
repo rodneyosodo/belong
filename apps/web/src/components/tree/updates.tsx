@@ -70,9 +70,9 @@ export function Updates({
             <button
               type="button"
               onClick={() => onOpen(u)}
-              className="flex w-full items-start gap-3 rounded-lg p-2 text-left text-sm hover:bg-[#EDEAD8]/60 focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none"
+              className="flex w-full items-start gap-3 rounded-lg p-2 text-left text-sm hover:bg-[#ECEAE1]/60 focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none"
             >
-              <Icon className="mt-0.5 size-4 shrink-0 text-[#7D6B3D]" />
+              <Icon className="mt-0.5 size-4 shrink-0 text-[#2F5D4A]" />
               <span className="min-w-0 flex-1 text-[#2D2926]">
                 <strong>{u.user_id === me ? 'You' : (u.author ?? 'Someone')}</strong>{' '}
                 {text(listNames(u), u.count)}

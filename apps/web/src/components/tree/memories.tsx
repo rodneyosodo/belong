@@ -135,7 +135,7 @@ export function MediaTile({ media, onDelete }: { media: Media; onDelete?: () => 
             src={src}
             alt={media.name}
             loading="lazy"
-            className="aspect-square w-full rounded-lg border border-[#D6D0BE] object-cover"
+            className="aspect-square w-full rounded-lg border border-[#DAD6C9] object-cover"
           />
         </a>
       ) : kind === 'audio' ? (
@@ -149,7 +149,7 @@ export function MediaTile({ media, onDelete }: { media: Media; onDelete?: () => 
           href={src}
           target="_blank"
           rel="noreferrer"
-          className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-[#D6D0BE] bg-white p-2 text-xs text-[#5E5954]"
+          className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-[#DAD6C9] bg-white p-2 text-xs text-[#5E5954]"
         >
           <FileIcon className="size-5" />
           <span className="line-clamp-2 w-full text-center break-words">{media.name}</span>
@@ -288,7 +288,7 @@ export function MemoryDialog({
               multiple
               accept={FILE_TYPES}
               onChange={(e) => setFiles([...(e.target.files ?? [])])}
-              className="text-sm text-[#5E5954] file:mr-3 file:rounded-lg file:border file:border-solid file:border-[#D6D0BE] file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium"
+              className="text-sm text-[#5E5954] file:mr-3 file:rounded-lg file:border file:border-solid file:border-[#DAD6C9] file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium"
             />
           )}
         </Field>
@@ -334,9 +334,9 @@ export function TimelineEntry({
     );
   }
   return (
-    <li className="rounded-xl border border-[#D6D0BE] bg-white p-4">
+    <li className="rounded-xl border border-[#DAD6C9] bg-white p-4">
       <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 size-4 shrink-0 text-[#7D6B3D]" />
+        <Icon className="mt-0.5 size-4 shrink-0 text-[#2F5D4A]" />
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold text-[#2D2926]">{memory.title}</h3>
           <p className="text-xs text-[#8C8782]">
@@ -532,7 +532,7 @@ function Birthdays({ people, onPerson }: { people: Person[]; onPerson: (id: stri
     );
   }
   return (
-    <ul className="divide-y divide-[#EDEAD8] rounded-xl border border-[#D6D0BE] bg-white">
+    <ul className="divide-y divide-[#ECEAE1] rounded-xl border border-[#DAD6C9] bg-white">
       {upcoming.map(({ p, next, turns }) => {
         const days = Math.round((next.getTime() - today.getTime()) / 86_400_000);
         return (

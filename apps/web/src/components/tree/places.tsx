@@ -40,7 +40,7 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
         </Empty>
       )}
       {places.map((place) => (
-        <article key={place.id} className="rounded-xl border border-[#D6D0BE] bg-white p-4 md:p-5">
+        <article key={place.id} className="rounded-xl border border-[#DAD6C9] bg-white p-4 md:p-5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <h3 className="font-semibold text-[#2D2926]">{place.name}</h3>
@@ -49,9 +49,10 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
                   href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place.address)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-sm text-[#5E5954] hover:underline"
+                  className="inline-flex max-w-full items-center gap-1 text-sm text-[#5E5954] hover:underline"
                 >
-                  {place.address} <ExternalLinkIcon className="size-3" />
+                  <span className="min-w-0">{place.address}</span>
+                  <ExternalLinkIcon className="size-3 shrink-0" />
                 </a>
               )}
             </div>

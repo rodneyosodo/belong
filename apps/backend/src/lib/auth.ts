@@ -145,7 +145,7 @@ export const auth = betterAuth({
                 <h1 style="color: #2D2926;">Belong</h1>
                 <p><strong>${data.inviter.user.name}</strong> has invited you to join the family tree <strong>${data.organization.name}</strong>.</p>
                 <a href="${inviteLink}"
-                   style="display: inline-block; padding: 12px 24px; background: #7D6B3D; color: white;
+                   style="display: inline-block; padding: 12px 24px; background: #2F5D4A; color: white;
                           text-decoration: none; border-radius: 6px; margin: 16px 0;">
                   Accept invitation
                 </a>

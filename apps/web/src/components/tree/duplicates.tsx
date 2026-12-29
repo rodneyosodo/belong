@@ -101,13 +101,13 @@ export function DuplicatesDialog({
         {found?.slice(0, 50).map((d) => (
           <li
             key={pairKey(d.a.id, d.b.id)}
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-[#D6D0BE] bg-white p-3"
+            className="flex flex-wrap items-center gap-3 rounded-xl border border-[#DAD6C9] bg-white p-3"
           >
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               {[d.a, d.b].map((p) => (
                 <div key={p.id} className="flex items-center gap-2 text-sm">
                   <Portrait person={p} className="size-7 text-[10px]" />
-                  <span className="truncate font-medium text-[#2D2926]">{nameOf(p)}</span>
+                  <span className="min-w-0 font-medium text-[#2D2926]">{nameOf(p)}</span>
                   <span className="shrink-0 text-xs text-[#5E5954]">{lifespan(p)}</span>
                 </div>
               ))}
@@ -182,13 +182,13 @@ function MergeDialog({
   };
 
   const option = (f: string, choice: Choice, label: React.ReactNode) => (
-    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#D6D0BE] bg-white p-2 text-sm has-checked:border-[#7D6B3D] has-checked:bg-[#7D6B3D]/10">
+    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#DAD6C9] bg-white p-2 text-sm has-checked:border-[#2F5D4A] has-checked:bg-[#2F5D4A]/10">
       <input
         type="radio"
         name={f}
         checked={choiceOf(f) === choice}
         onChange={() => setChoices({ ...choices, [f]: choice })}
-        className="mt-0.5 size-4 shrink-0 accent-[#7D6B3D]"
+        className="mt-0.5 size-4 shrink-0 accent-[#2F5D4A]"
       />
       <span className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap">{label}</span>
     </label>

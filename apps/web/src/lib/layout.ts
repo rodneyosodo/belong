@@ -8,6 +8,11 @@ export type LayoutMode = 'TB' | 'LR' | 'FREE';
 
 export const CARD_W = 160;
 export const CARD_H = 168;
+/** The tinted strip along the top of a card. The portrait is centered on its lower edge. */
+export const BAND_H = 42;
+/** Long names are set smaller, so that two lines hold them. */
+export const nameSize = (name: string) =>
+  name.length > 24 || name.split(' ').some((word) => word.length > 15) ? 13 : 15;
 const GAP = 40;
 const RANK_GAP = 104;
 
@@ -136,8 +141,8 @@ export function placeMissing(family: Family, positions: Positions): Positions {
   return positions;
 }
 
-const FAMILY_COLORS = ['#7C9CBF', '#CB9A60', '#BF8396', '#6FA688', '#9686C2', '#B09B4C', '#5FA3AB'];
-const NO_FAMILY = '#A3ABB5';
+const FAMILY_COLORS = ['#5E86B5', '#C98746', '#B96A84', '#4F9472', '#8370BA', '#A58D33', '#3F909B'];
+const NO_FAMILY = '#A38C68';
 
 type Household = {
   parents: string[];
@@ -234,7 +239,7 @@ function rounded(points: Point[]): string {
     }
     const before = Math.hypot(corner[0] - from[0], corner[1] - from[1]);
     const after = Math.hypot(to[0] - corner[0], to[1] - corner[1]);
-    const r = Math.min(12, before / 2, after / 2);
+    const r = Math.min(16, before / 2, after / 2);
     const toward = (p: Point, distance: number): Point => [
       corner[0] + ((p[0] - corner[0]) * r) / distance,
       corner[1] + ((p[1] - corner[1]) * r) / distance,
@@ -269,7 +274,7 @@ export function edgeShape(
   const kind = lineageOf(rel.type);
   if (!kind) {
     const spouse = rel.type === 'spouse';
-    const color = spouse ? '#C98A9B' : '#8FA79B';
+    const color = spouse ? '#C4748A' : '#8FA79B';
     const dash = !spouse ? '3 5' : rel.metadata?.status === 'divorced' ? '6 5' : undefined;
     const at = (wide: number, deep: number) => {
       const [x, y] = point(wide, deep);
@@ -308,6 +313,27 @@ export function edgeShape(
     }
     const middle = deepSize / 2;
     const gap = right.wide - left.wide - wideSize;
+    const [high, low] = a.deep <= b.deep ? [a, b] : [b, a];
+    const lowId = low === a ? rel.person_a_id : rel.person_b_id;
+    const drop = low.deep - high.deep - middle;
+    // Well below their partner: hang from the side of one card onto the top of the other.
+    if (gap > 0 && drop > deepSize * 0.75) {
+      const way = low.wide > high.wide ? 1 : -1;
+      const side = high.wide + (way * wideSize) / 2;
+      // The line from their parents comes in at the middle, so this one keeps to its own side.
+      const end = family.parents(lowId).some((l) => positions[l.id])
+        ? low.wide - way * 56
+        : low.wide;
+      const across = end - side;
+      const start = high.deep + middle;
+      return {
+        path: `M ${point(side, start).join(' ')} C ${point(side + across * 0.7, start).join(' ')} ${point(end, low.deep - drop * 0.7).join(' ')} ${point(end, low.deep).join(' ')}`,
+        color,
+        dash,
+        // The middle of the curve.
+        heart: at(side + across * 0.7625, start + drop * 0.2375),
+      };
+    }
     if (gap > 0) {
       // From the side of one card to the side of the other.
       const [w1, d1] = [left.wide + wideSize / 2, left.deep + middle];
@@ -320,14 +346,13 @@ export function edgeShape(
         heart: at((w1 + w2) / 2, (d1 + d2) / 2),
       };
     }
-    const [upper, lower] = a.deep <= b.deep ? [a, b] : [b, a];
-    const start = Math.min(upper.deep + deepSize, lower.deep);
-    const mid = (start + lower.deep) / 2;
+    const start = Math.min(high.deep + deepSize, low.deep);
+    const mid = (start + low.deep) / 2;
     return {
-      path: `M ${point(upper.wide, start).join(' ')} C ${point(upper.wide, mid).join(' ')} ${point(lower.wide, mid).join(' ')} ${point(lower.wide, lower.deep).join(' ')}`,
+      path: `M ${point(high.wide, start).join(' ')} C ${point(high.wide, mid).join(' ')} ${point(low.wide, mid).join(' ')} ${point(low.wide, low.deep).join(' ')}`,
       color,
       dash,
-      heart: at((upper.wide + lower.wide) / 2, mid),
+      heart: at((high.wide + low.wide) / 2, mid),
     };
   }
 
@@ -395,7 +420,8 @@ export function edgeShape(
     path: rounded([
       point(...from),
       point(from[0], bar),
-      point(b.wide, bar),
+      // A child placed a hair off the line above gets a slight slant instead of a kink.
+      ...(Math.abs(b.wide - from[0]) < 8 ? [] : [point(b.wide, bar)]),
       point(b.wide, edge(b.deep)),
     ]),
     color,

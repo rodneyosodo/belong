@@ -79,7 +79,7 @@ export function History({ person }: { person: Person }) {
               })}
             </time>
             {fieldChanges(h).length > 0 && (
-              <dl className="mt-1.5 flex flex-col gap-1.5 rounded-lg bg-[#EDEAD8]/60 p-2.5 text-xs">
+              <dl className="mt-1.5 flex flex-col gap-1.5 rounded-lg bg-[#ECEAE1]/60 p-2.5 text-xs">
                 {fieldChanges(h).map(([field, [before, after]]) => (
                   <div key={field}>
                     <dt className="font-medium text-[#5E5954]">{labelOf(field)}</dt>
@@ -101,7 +101,7 @@ export function History({ person }: { person: Person }) {
                     toPatch(Object.fromEntries(back.map(([field, [before]]) => [field, before]))),
                   )
                 }
-                className="mt-1 text-xs font-medium text-[#7D6B3D] hover:underline pointer-coarse:py-2.5"
+                className="mt-1 text-xs font-medium text-[#2F5D4A] hover:underline pointer-coarse:py-2.5"
               >
                 Put back the earlier {back.length === 1 ? 'value' : 'values'}
               </button>
@@ -110,7 +110,7 @@ export function History({ person }: { person: Person }) {
               <button
                 type="button"
                 onClick={() => undoMerge(h.merge_id!)}
-                className="mt-1 text-xs font-medium text-[#7D6B3D] hover:underline pointer-coarse:py-2.5"
+                className="mt-1 text-xs font-medium text-[#2F5D4A] hover:underline pointer-coarse:py-2.5"
               >
                 Undo this merge
               </button>

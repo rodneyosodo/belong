@@ -57,8 +57,12 @@ export function NavUser({
               <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-start text-sm leading-tight">
-              <span className="truncate font-medium">{user.name}</span>
-              <span className="truncate text-xs">{user.email}</span>
+              <span title={user.name} className="truncate font-medium">
+                {user.name}
+              </span>
+              <span title={user.email} className="truncate text-xs">
+                {user.email}
+              </span>
             </div>
             <ChevronsUpDownIcon className="ms-auto size-4" />
           </DropdownMenuTrigger>
@@ -76,8 +80,12 @@ export function NavUser({
                     <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-start text-sm leading-tight">
-                    <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-xs">{user.email}</span>
+                    <span title={user.name} className="truncate font-medium">
+                      {user.name}
+                    </span>
+                    <span title={user.email} className="truncate text-xs">
+                      {user.email}
+                    </span>
                   </div>
                 </div>
               </DropdownMenuLabel>

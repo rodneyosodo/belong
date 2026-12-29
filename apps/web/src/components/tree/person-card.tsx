@@ -6,9 +6,9 @@ import { createContext, memo, useContext, useState } from 'react';
 import type { Person } from '@/lib/api';
 import { ageOf, isDeceased, lifespan } from '@/lib/dates';
 import { fullName, isPet, isUnnamed, nameOf } from '@/lib/family';
-import { CARD_H, CARD_W } from '@/lib/layout';
+import { BAND_H, CARD_H, CARD_W, nameSize } from '@/lib/layout';
 
-import { Portrait } from './ui';
+import { Portrait, tint } from './ui';
 
 export type Side = 'parent' | 'partner' | 'child';
 export type Point = { x: number; y: number };
@@ -65,7 +65,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
   return (
     <div
       className={cn(
-        'group relative flex flex-col items-center rounded-[18px] border-2 bg-white px-2 pt-3.5 pb-2 text-center shadow-[0_1px_2px_rgba(45,41,38,.06),0_4px_14px_rgba(45,41,38,.06)] transition-[opacity,box-shadow] hover:shadow-[0_2px_4px_rgba(45,41,38,.08),0_10px_24px_rgba(45,41,38,.12)]',
+        'group relative flex flex-col items-center rounded-[18px] border-[1.5px] bg-white px-2 pt-2.5 pb-2 text-center shadow-[0_1px_2px_rgba(45,41,38,.07),0_8px_22px_-6px_rgba(45,41,38,.14)] transition-[opacity,box-shadow] duration-200 hover:shadow-[0_2px_4px_rgba(45,41,38,.08),0_16px_32px_-8px_rgba(45,41,38,.22)]',
         faded && 'opacity-20',
         selected && 'ring-4 ring-[#D99A2B]/25',
         dropping && 'ring-4 ring-[#4F7A6B]/40',
@@ -86,25 +86,35 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
         actions.pickPhoto(person, file);
       }}
     >
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-0 rounded-t-[16px]"
+        style={{ height: !show.photos ? 10 : naming ? 30 : BAND_H, background: tint(color, 24) }}
+      />
       {show.ages && age && (
         <span
           title={dead ? `Lived ${age.years} years` : `${age.years} years old`}
-          className="absolute top-2 left-2.5 text-[11px] font-medium text-[#6B665E] tabular-nums"
+          className="absolute top-2 left-2.5 text-[11px] font-medium text-[#5E5954] tabular-nums"
         >
-          {dead && 'lived '}
           {age.years}
         </span>
       )}
       {canEdit && percent < 100 && (
-        <svg viewBox="0 0 20 20" className="absolute top-2 right-2 size-[18px] -rotate-90">
+        <svg
+          viewBox="0 0 20 20"
+          className={cn(
+            'absolute top-2 right-2 size-[18px] -rotate-90 transition-opacity',
+            !selected && 'opacity-0 group-hover:opacity-100',
+          )}
+        >
           <title>{`Profile ${percent}% complete`}</title>
-          <circle cx="10" cy="10" r="8" fill="none" stroke="#E9E7E0" strokeWidth="3" />
+          <circle cx="10" cy="10" r="8" fill="none" stroke="#fff" strokeWidth="3" />
           <circle
             cx="10"
             cy="10"
             r="8"
             fill="none"
-            stroke="#94A3B8"
+            stroke={color}
             strokeWidth="3"
             pathLength="100"
             strokeDasharray={`${percent} 100`}
@@ -112,11 +122,15 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
         </svg>
       )}
       {show.photos && (
-        <div className={cn('relative shrink-0', naming ? 'mb-1.5' : 'mb-2')}>
+        <div className={cn('relative shrink-0', naming ? 'mb-1.5' : 'mb-1')}>
           <Portrait
             person={person}
             color={color}
-            className={cn(naming ? 'size-10' : 'size-16', dead && 'grayscale-[.35]')}
+            className={cn(
+              'border-0 ring-[3px] ring-white',
+              naming ? 'size-10' : 'size-16',
+              dead && 'grayscale-[.35]',
+            )}
           />
           {canEdit && !naming && (
             <label
@@ -146,21 +160,24 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
       {naming ? (
         <NameForm person={person} surname={data.surname} />
       ) : (
-        <>
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
           <p
             title={nameOf(person)}
+            style={{ fontSize: nameSize(nameOf(person)) }}
             className={cn(
-              'line-clamp-2 text-[13px] leading-[1.2] font-semibold text-balance text-[#2D2926]',
+              'line-clamp-2 w-full leading-[1.2] font-semibold tracking-[-0.01em] text-balance text-[#2D2926]',
               unnamed && 'font-medium text-[#8C8782]',
             )}
           >
             {unnamed ? (canEdit ? 'Add a name' : 'Unnamed') : fullName(person)}
           </p>
           {show.dates && lifespan(person) && (
-            <p className="mt-0.5 text-[11px] text-[#6B665E] tabular-nums">{lifespan(person)}</p>
+            <p className="mt-0.5 text-xs leading-4 text-[#5E5954] tabular-nums">
+              {lifespan(person)}
+            </p>
           )}
           {(clan || memories > 0) && (
-            <p className="mt-auto flex max-w-full items-center gap-1 text-[10px] font-medium text-[#6B665E]">
+            <p className="mt-1 flex max-w-full items-center gap-1 text-[10px] font-medium text-[#6B665E]">
               {clan && (
                 <span
                   title={`Clan: ${clan}`}
@@ -179,7 +196,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
               )}
             </p>
           )}
-        </>
+        </div>
       )}
 
       {/* While a connection is dragged, the whole card is the drop target. */}
@@ -210,7 +227,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             e.stopPropagation();
             actions.add(person, 'parent', { x: e.clientX, y: e.clientY });
           }}
-          className="nodrag absolute -top-3 left-[68%] z-10 flex size-6 items-center justify-center rounded-full border-2 border-dashed border-[#5B8DD6] bg-white text-xs font-bold text-[#3F74C2] hover:border-solid hover:bg-[#EDF3FC] focus-visible:ring-2 focus-visible:ring-[#5B8DD6] focus-visible:outline-none"
+          className="nodrag absolute -top-3 left-[68%] z-10 flex size-6 items-center justify-center rounded-full border-2 border-dashed border-[#8FA79B] bg-white text-xs font-bold text-[#2F5D4A] hover:border-solid hover:bg-[#EAF0EC] focus-visible:ring-2 focus-visible:ring-[#2F5D4A] focus-visible:outline-none"
         >
           ?
         </button>

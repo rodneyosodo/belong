@@ -304,7 +304,7 @@ function TreePage() {
             Try again
           </PrimaryButton>
         )}
-        <Link to="/" className="mt-3 block font-medium text-[#7D6B3D] underline">
+        <Link to="/" className="mt-3 block font-medium text-[#2F5D4A] underline">
           Go to your trees
         </Link>
       </Empty>
@@ -320,7 +320,7 @@ function TreePage() {
     .filter(Boolean)
     .toSorted();
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F6F4EE] max-md:pb-14">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F6F4EE] text-[#2D2926] max-md:pb-14">
       <datalist id={CLANS_LIST}>
         {clans.map((c) => (
           <option key={c} value={c} />
@@ -328,11 +328,11 @@ function TreePage() {
       </datalist>
       <header
         className={cn(
-          'pointer-events-none z-30 flex shrink-0 items-center justify-between gap-2 p-3 *:pointer-events-auto max-md:p-2',
+          'pointer-events-none z-30 flex shrink-0 items-center justify-between gap-2 p-3 *:pointer-events-auto max-md:p-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]',
           canvas && 'absolute inset-x-0 top-0',
         )}
       >
-        <div className={cn(BAR, 'min-w-0 gap-1 pr-3 md:flex-initial')}>
+        <div className={cn(BAR, 'min-w-0 gap-1 pr-3 md:max-w-full md:justify-self-start')}>
           <SidebarTrigger />
           <TreeName />
           {canEdit && !canvas && <SaveBadge />}
@@ -349,14 +349,14 @@ function TreePage() {
               aria-current={view === key ? 'page' : undefined}
               aria-label={v.label}
               onClick={() => go({ view: key === 'tree' ? undefined : (key as View) })}
-              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-[#5E5954] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none aria-[current]:text-[#2D2926] max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs max-md:aria-[current]:text-[#7D6B3D] md:aria-[current]:bg-[#2D2926] md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
+              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-[#5E5954] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none aria-[current]:text-[#2D2926] max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs max-md:aria-[current]:text-[#2F5D4A] md:aria-[current]:bg-[#2F5D4A] md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
             >
               <v.icon className="size-4 max-md:size-5" />
               <span className="md:max-lg:hidden">{v.label}</span>
             </button>
           ))}
         </nav>
-        <div className={cn(BAR, 'gap-1 max-md:gap-0')}>
+        <div className={cn(BAR, 'gap-1 max-md:gap-0 md:justify-self-end')}>
           {canEdit && (
             <IconButton
               label="Add person"
@@ -428,7 +428,7 @@ function TreePage() {
                       <Link
                         to="/import"
                         search={{ treeId: id }}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D6D0BE] bg-white px-3 text-sm font-medium"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#DAD6C9] bg-white px-3 text-sm font-medium"
                       >
                         <UploadIcon className="size-4" /> Import GEDCOM
                       </Link>
@@ -598,14 +598,16 @@ function TreeName() {
       {tree.user_role === 'owner' ? (
         <button
           type="button"
-          title="Click to rename"
+          title={`${tree.name} (click to rename)`}
           onClick={() => setDraft(tree.name)}
-          className="max-w-full truncate rounded-md px-1 hover:bg-[#F1EEE5] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none"
+          className="max-w-full truncate rounded-md px-1 hover:bg-[#F1EEE5] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none"
         >
           {tree.name}
         </button>
       ) : (
-        <span className="px-1">{tree.name}</span>
+        <span title={tree.name} className="px-1">
+          {tree.name}
+        </span>
       )}
     </h1>
   );
@@ -664,7 +666,7 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
         <Share2Icon className="size-4" />
       </IconButton>
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-2 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border border-[#D6D0BE] bg-white py-1 shadow-lg">
+        <div className="absolute top-full right-0 z-30 mt-2 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border border-[#DAD6C9] bg-white py-1 shadow-lg">
           {tree.user_role === 'owner' && (
             <Link
               to="/tree/$id/settings"
@@ -672,12 +674,12 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
               search={{ tab: 'members' }}
               className={item}
             >
-              <UsersIcon className="size-4 text-[#7D6B3D]" /> Members and invitations
+              <UsersIcon className="size-4 text-[#2F5D4A]" /> Members and invitations
             </Link>
           )}
           {tree.user_role === 'owner' && (
             <Link to="/tree/$id/settings" params={{ id: treeId }} className={item}>
-              <SettingsIcon className="size-4 text-[#7D6B3D]" /> Settings
+              <SettingsIcon className="size-4 text-[#2F5D4A]" /> Settings
             </Link>
           )}
           {onPrint && (
@@ -689,11 +691,11 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
                 onPrint();
               }}
             >
-              <PrinterIcon className="size-4 text-[#7D6B3D]" /> Print and export
+              <PrinterIcon className="size-4 text-[#2F5D4A]" /> Print and export
             </button>
           )}
           <button type="button" className={item} onClick={() => attempt(() => copy(url, 'Link'))}>
-            <Share2Icon className="size-4 text-[#7D6B3D]" /> Copy view-only link
+            <Share2Icon className="size-4 text-[#2F5D4A]" /> Copy view-only link
           </button>
           <button
             type="button"
@@ -701,20 +703,20 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
             onClick={() =>
               attempt(() =>
                 copy(
-                  `<iframe src="${url}" width="800" height="600" style="border:1px solid #D6D0BE;border-radius:8px" title="Family tree"></iframe>`,
+                  `<iframe src="${url}" width="800" height="600" style="border:1px solid #DAD6C9;border-radius:8px" title="Family tree"></iframe>`,
                   'Embed code',
                 ),
               )
             }
           >
-            <NetworkIcon className="size-4 text-[#7D6B3D]" /> Copy embed code
+            <NetworkIcon className="size-4 text-[#2F5D4A]" /> Copy embed code
           </button>
-          <hr className="my-1 border-[#EDEAD8]" />
+          <hr className="my-1 border-[#ECEAE1]" />
           <button type="button" className={item} onClick={() => attempt(() => gedcom('7.0'))}>
-            <DownloadIcon className="size-4 text-[#7D6B3D]" /> Export GEDCOM 7.0
+            <DownloadIcon className="size-4 text-[#2F5D4A]" /> Export GEDCOM 7.0
           </button>
           <button type="button" className={item} onClick={() => attempt(() => gedcom('5.5.1'))}>
-            <DownloadIcon className="size-4 text-[#7D6B3D]" /> Export GEDCOM 5.5.1
+            <DownloadIcon className="size-4 text-[#2F5D4A]" /> Export GEDCOM 5.5.1
           </button>
           {isMember && (
             <button
@@ -730,7 +732,7 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
                 )
               }
             >
-              <DownloadIcon className="size-4 text-[#7D6B3D]" /> Full backup with photos
+              <DownloadIcon className="size-4 text-[#2F5D4A]" /> Full backup with photos
             </button>
           )}
           {canEdit && (
@@ -742,12 +744,12 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
                 onDuplicates();
               }}
             >
-              <CopyCheckIcon className="size-4 text-[#7D6B3D]" /> Find duplicates
+              <CopyCheckIcon className="size-4 text-[#2F5D4A]" /> Find duplicates
             </button>
           )}
           {canEdit && (
             <Link to="/import" search={{ treeId }} className={item}>
-              <UploadIcon className="size-4 text-[#7D6B3D]" /> Import GEDCOM
+              <UploadIcon className="size-4 text-[#2F5D4A]" /> Import GEDCOM
             </Link>
           )}
         </div>

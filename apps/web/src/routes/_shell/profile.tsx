@@ -241,8 +241,8 @@ function ProfileForm() {
               </div>
             )}
           </div>
-          <div>
-            <h1 className="font-['Playfair_Display'] text-2xl font-semibold text-[#2D2926]">
+          <div className="min-w-0">
+            <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-[#2D2926]">
               {user.name}
             </h1>
             <p className="text-sm text-[#5E5954]">{user.email}</p>
