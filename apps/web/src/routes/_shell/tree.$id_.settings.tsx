@@ -167,8 +167,14 @@ function TreeSettingsPage() {
                 <BreadcrumbLink href="/">Belong</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
-              <BreadcrumbItem>
-                <BreadcrumbLink href={`/tree/${id}`}>{tree.name}</BreadcrumbLink>
+              <BreadcrumbItem className="min-w-0">
+                <BreadcrumbLink
+                  href={`/tree/${id}`}
+                  title={tree.name}
+                  className="max-w-[40vw] truncate"
+                >
+                  {tree.name}
+                </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>

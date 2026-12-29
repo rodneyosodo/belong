@@ -49,9 +49,10 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
                   href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place.address)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-sm text-[#5E5954] hover:underline"
+                  className="inline-flex max-w-full items-center gap-1 text-sm text-[#5E5954] hover:underline"
                 >
-                  {place.address} <ExternalLinkIcon className="size-3" />
+                  <span className="min-w-0">{place.address}</span>
+                  <ExternalLinkIcon className="size-3 shrink-0" />
                 </a>
               )}
             </div>

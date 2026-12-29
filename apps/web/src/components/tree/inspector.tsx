@@ -124,7 +124,10 @@ export function Inspector({
           }}
         />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-['Playfair_Display_Variable'] text-xl font-semibold text-[#2D2926]">
+          <h2
+            title={nameOf(person)}
+            className="line-clamp-2 font-['Playfair_Display_Variable'] text-xl leading-tight font-semibold text-[#2D2926]"
+          >
             {nameOf(person)}
           </h2>
           <p className="truncate text-sm text-[#5E5954]">
@@ -431,7 +434,7 @@ function FamilyTab({
           aria-label={`Connection to ${nameOf(l.person)}`}
           value={parentKind(l.rel.type)}
           onChange={(e) => setKind(l.rel, e.target.value)}
-          className={`${inputClass} h-8 w-auto px-1.5 text-xs`}
+          className={cn(inputClass, 'h-8 w-auto shrink-0 px-1.5 text-xs')}
         >
           {PARENT_KINDS.map((k) => (
             <option key={k.value} value={k.value}>

@@ -11,6 +11,7 @@ import {
   CARD_W,
   edgeShape,
   familyColor,
+  nameSize,
   placeMissing,
 } from '../src/lib/layout';
 import { paginate, type PrintSetup } from '../src/lib/print';
@@ -336,6 +337,12 @@ describe('names, clans and new relatives', () => {
     last_name: 'Obama',
     gender: 'male',
     metadata: { middle_name: 'Hussein Onyango', clan: 'Jok’Obama' },
+  });
+
+  test('a long name, or one long word, is set smaller on the card', () => {
+    expect(nameSize('Grace Were')).toBe(15);
+    expect(nameSize('Bernadette Christine Wanyama')).toBe(13);
+    expect(nameSize('Wolfeschlegelstein')).toBe(13);
   });
 
   test('people can have any number of names', () => {
@@ -700,6 +707,11 @@ describe('print', () => {
     expect(draw()).not.toContain('Secret');
     expect(draw({ notes: true })).toContain('Secret');
     expect(draw()).toContain('#C4748A');
+    // A long title is set smaller and cut, so it stays on the page.
+    expect(draw({ title: 'Were' })).toContain('font-size="34"');
+    const long = draw({ title: 'Wolfeschlegelstein '.repeat(12) });
+    expect(long).toContain('font-size="18"');
+    expect(long).toContain('…');
     expect(draw({ hidden: new Set(['b']) })).not.toContain('#C4748A');
   });
 });

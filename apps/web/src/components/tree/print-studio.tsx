@@ -1,3 +1,4 @@
+import { cn } from '@workspace/ui/lib/utils';
 import { EyeIcon, EyeOffIcon, XIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -243,7 +244,12 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
                 const off = hidden.has(p.id);
                 return (
                   <li key={p.id} className="flex items-center justify-between text-sm">
-                    <span className={off ? 'text-[#8C8782] line-through' : ''}>{nameOf(p)}</span>
+                    <span
+                      title={nameOf(p)}
+                      className={cn('truncate', off && 'text-[#8C8782] line-through')}
+                    >
+                      {nameOf(p)}
+                    </span>
                     <IconButton
                       label={`${off ? 'Show' : 'Hide'} ${nameOf(p)}`}
                       onClick={() => {

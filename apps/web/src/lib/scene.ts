@@ -171,8 +171,11 @@ export function buildScene(
   const titleSpace = o.title ? 70 : 0;
   const width = Math.max(...xs) + CARD_W - x0 + MARGIN * 2;
   if (o.title) {
+    // A long title is set smaller, down to a size that can still be read, and then cut.
+    const title = (size: number) => wrap(o.title!, size, 600, width - MARGIN * 2, 1)[0];
+    const size = [34, 28, 22].find((s) => !title(s).endsWith('…')) ?? 18;
     out.push(
-      `<text x="${x0 - MARGIN + width / 2}" y="${y0 - MARGIN - 20}" font-family="Playfair Display Variable, Playfair Display, Georgia, serif" font-size="34" font-weight="600" fill="#2D2926" text-anchor="middle">${escape(o.title)}</text>`,
+      `<text x="${x0 - MARGIN + width / 2}" y="${y0 - MARGIN - 20}" font-family="Playfair Display Variable, Playfair Display, Georgia, serif" font-size="${size}" font-weight="600" fill="#2D2926" text-anchor="middle">${escape(title(size))}</text>`,
     );
   }
   return {

@@ -50,10 +50,14 @@ export function NavMain({
               <SidebarMenuSub>
                 {item.items?.map((subItem) => (
                   <SidebarMenuSubItem key={subItem.url}>
-                    <SidebarMenuSubButton render={<a href={subItem.url} />}>
-                      <span>{subItem.title}</span>
+                    <SidebarMenuSubButton
+                      className="h-auto min-h-7 py-1"
+                      title={subItem.title}
+                      render={<a href={subItem.url} />}
+                    >
+                      <span className="line-clamp-2 min-w-0 leading-tight">{subItem.title}</span>
                       {subItem.count !== undefined && (
-                        <span className="text-muted-foreground ms-auto text-xs">
+                        <span className="text-muted-foreground ms-auto shrink-0 text-xs">
                           {subItem.count}
                         </span>
                       )}

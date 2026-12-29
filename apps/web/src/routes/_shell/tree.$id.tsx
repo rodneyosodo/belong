@@ -328,11 +328,11 @@ function TreePage() {
       </datalist>
       <header
         className={cn(
-          'pointer-events-none z-30 flex shrink-0 items-center justify-between gap-2 p-3 *:pointer-events-auto max-md:p-2',
+          'pointer-events-none z-30 flex shrink-0 items-center justify-between gap-2 p-3 *:pointer-events-auto max-md:p-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]',
           canvas && 'absolute inset-x-0 top-0',
         )}
       >
-        <div className={cn(BAR, 'min-w-0 gap-1 pr-3 md:flex-initial')}>
+        <div className={cn(BAR, 'min-w-0 gap-1 pr-3 md:max-w-full md:justify-self-start')}>
           <SidebarTrigger />
           <TreeName />
           {canEdit && !canvas && <SaveBadge />}
@@ -356,7 +356,7 @@ function TreePage() {
             </button>
           ))}
         </nav>
-        <div className={cn(BAR, 'gap-1 max-md:gap-0')}>
+        <div className={cn(BAR, 'gap-1 max-md:gap-0 md:justify-self-end')}>
           {canEdit && (
             <IconButton
               label="Add person"
@@ -598,14 +598,16 @@ function TreeName() {
       {tree.user_role === 'owner' ? (
         <button
           type="button"
-          title="Click to rename"
+          title={`${tree.name} (click to rename)`}
           onClick={() => setDraft(tree.name)}
           className="max-w-full truncate rounded-md px-1 hover:bg-[#F1EEE5] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none"
         >
           {tree.name}
         </button>
       ) : (
-        <span className="px-1">{tree.name}</span>
+        <span title={tree.name} className="px-1">
+          {tree.name}
+        </span>
       )}
     </h1>
   );

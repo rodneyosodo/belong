@@ -48,7 +48,7 @@ function JoinPage() {
           </>
         ) : (
           <>
-            <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-balance">
+            <h1 className="max-w-full font-['Playfair_Display_Variable'] text-2xl font-semibold text-balance">
               {invite ? `You’re invited to ${invite.tree_name}` : 'Opening your invitation…'}
             </h1>
             {invite && (
@@ -59,7 +59,11 @@ function JoinPage() {
               </p>
             )}
             {invite && !isPending && session && (
-              <PrimaryButton disabled={joining} onClick={join}>
+              <PrimaryButton
+                disabled={joining}
+                onClick={join}
+                className="h-auto min-h-9 max-w-full py-2 [overflow-wrap:anywhere]"
+              >
                 Join as {session.user.name}
               </PrimaryButton>
             )}

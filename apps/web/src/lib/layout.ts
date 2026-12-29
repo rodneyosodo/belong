@@ -11,7 +11,8 @@ export const CARD_H = 168;
 /** The tinted strip along the top of a card. The portrait is centered on its lower edge. */
 export const BAND_H = 42;
 /** Long names are set smaller, so that two lines hold them. */
-export const nameSize = (name: string) => (name.length > 24 ? 13 : 15);
+export const nameSize = (name: string) =>
+  name.length > 24 || name.split(' ').some((word) => word.length > 15) ? 13 : 15;
 const GAP = 40;
 const RANK_GAP = 104;
 

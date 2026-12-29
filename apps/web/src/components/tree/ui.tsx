@@ -289,7 +289,7 @@ export function PersonChip({
     </>
   );
   const className =
-    'inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#DAD6C9] bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-[#2D2926] pointer-coarse:py-1.5 pointer-coarse:pl-1.5';
+    'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-[#DAD6C9] bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-[#2D2926] pointer-coarse:py-1.5 pointer-coarse:pl-1.5';
   return onClick ? (
     <button type="button" onClick={onClick} className={cn(className, 'hover:bg-[#F5F2E9]')}>
       {content}

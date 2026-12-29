@@ -241,7 +241,7 @@ function ProfileForm() {
               </div>
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="font-['Playfair_Display'] text-2xl font-semibold text-[#2D2926]">
               {user.name}
             </h1>

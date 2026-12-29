@@ -20,6 +20,9 @@ const point = (r: number, degrees: number) => {
   return [r * Math.cos(a), r * Math.sin(a)].map((n) => n.toFixed(2)).join(' ');
 };
 
+/** What fits across the circle in the middle. */
+const short = (name: string) => (name.length > 13 ? `${name.slice(0, 12)}…` : name);
+
 /** Ancestors as rings around one person: parents, grandparents, great-grandparents… */
 export function FanChart({
   root,
@@ -182,10 +185,10 @@ export function FanChart({
           })}
           <circle r={CENTER - 3} fill="#fff" stroke={accentOf(person.gender)} strokeWidth={2} />
           <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={-4}>
-            {person.first_name || nameOf(person)}
+            {short(person.first_name || nameOf(person))}
           </text>
           <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={12}>
-            {person.first_name && person.last_name}
+            {person.first_name && short(person.last_name)}
           </text>
           <text textAnchor="middle" fontSize={10} fill="#5E5954" y={28}>
             {lifespan(person)}

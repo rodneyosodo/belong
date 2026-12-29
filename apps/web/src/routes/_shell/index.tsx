@@ -246,7 +246,10 @@ function HomePage() {
                     {!tree.cover_image && <GitBranchIcon className="size-10 text-[#2F5D4A]" />}
                   </div>
                   <div className="space-y-3 p-4">
-                    <h3 className="font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
+                    <h3
+                      title={tree.name}
+                      className="line-clamp-2 font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]"
+                    >
                       {tree.name}
                     </h3>
                     {tree.description && (
@@ -254,7 +257,7 @@ function HomePage() {
                         {tree.description}
                       </p>
                     )}
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <div className="flex items-center gap-1.5 text-xs text-[#8C8782]">
                         <UsersIcon className="size-3 text-[#2F5D4A]" />
                         <span>{tree.person_count ?? 0} people</span>
@@ -298,7 +301,10 @@ function HomePage() {
                     {!tree.cover_image && <GitBranchIcon className="size-10 text-[#2F5D4A]" />}
                   </div>
                   <div className="space-y-3 p-4">
-                    <h3 className="font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
+                    <h3
+                      title={tree.name}
+                      className="line-clamp-2 font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]"
+                    >
                       {tree.name}
                     </h3>
                     {tree.description && (
@@ -306,7 +312,7 @@ function HomePage() {
                         {tree.description}
                       </p>
                     )}
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <div className="flex items-center gap-1.5 text-xs text-[#8C8782]">
                         <UsersIcon className="size-3 text-[#2F5D4A]" />
                         <span>{tree.person_count ?? 0} people</span>

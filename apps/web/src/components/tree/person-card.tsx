@@ -165,7 +165,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             title={nameOf(person)}
             style={{ fontSize: nameSize(nameOf(person)) }}
             className={cn(
-              'line-clamp-2 leading-[1.2] font-semibold tracking-[-0.01em] text-balance text-[#2D2926]',
+              'line-clamp-2 w-full leading-[1.2] font-semibold tracking-[-0.01em] text-balance text-[#2D2926]',
               unnamed && 'font-medium text-[#8C8782]',
             )}
           >

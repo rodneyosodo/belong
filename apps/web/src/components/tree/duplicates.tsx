@@ -107,7 +107,7 @@ export function DuplicatesDialog({
               {[d.a, d.b].map((p) => (
                 <div key={p.id} className="flex items-center gap-2 text-sm">
                   <Portrait person={p} className="size-7 text-[10px]" />
-                  <span className="truncate font-medium text-[#2D2926]">{nameOf(p)}</span>
+                  <span className="min-w-0 font-medium text-[#2D2926]">{nameOf(p)}</span>
                   <span className="shrink-0 text-xs text-[#5E5954]">{lifespan(p)}</span>
                 </div>
               ))}

@@ -231,7 +231,7 @@ export function Chat({
         }}
       >
         {suggestions.length > 0 && (
-          <ul className="absolute bottom-full left-3 mb-1 overflow-hidden rounded-lg border border-[#DAD6C9] bg-white shadow-lg">
+          <ul className="absolute bottom-full left-3 mb-1 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-[#DAD6C9] bg-white shadow-lg">
             {suggestions.map((m) => (
               <li key={m.id}>
                 <button
@@ -240,7 +240,7 @@ export function Chat({
                     setDraft(draft.replace(/@([^@\n]*)$/, `@${m.name} `));
                     input.current?.focus();
                   }}
-                  className="w-full px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9]"
+                  className="w-full truncate px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9]"
                 >
                   {m.name}
                 </button>
