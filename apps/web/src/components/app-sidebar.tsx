@@ -18,7 +18,7 @@ import { useState } from 'react';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { treeApi, type Tree } from '@/lib/api';
-import { authClient } from '@/lib/auth-client';
+import { useSession } from '@/lib/auth-client';
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   onTreesChanged?: () => void;
@@ -32,7 +32,7 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
     if (to === '/import') navigate({ to, search: { treeId: '' } });
     else navigate({ to });
   };
-  const { data: session } = authClient.useSession();
+  const { data: session } = useSession();
   const user = session?.user;
 
   const [ownedTrees, setOwnedTrees] = useState<Tree[]>([]);

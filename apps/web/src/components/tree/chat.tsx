@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import { errorText, useTree } from '@/hooks/use-tree';
 import { messageApi, treeMembersApi, updatesApi, type Message, type Update } from '@/lib/api';
-import { authClient } from '@/lib/auth-client';
+import { useSession } from '@/lib/auth-client';
 
 import { Empty, IconButton, inputClass, panelClass, Segments } from './ui';
 import { Updates } from './updates';
@@ -18,7 +18,7 @@ const seenKey = (treeId: string) => `belong-seen-${treeId}`;
 /** Whether relatives wrote or added something since this browser last had the panel open. */
 export function useUnread(open: boolean) {
   const { treeId, isMember } = useTree();
-  const me = authClient.useSession().data?.user.id;
+  const me = useSession().data?.user.id;
   const [unread, setUnread] = useState(false);
   useEffect(() => {
     if (!isMember || !me) return;
@@ -50,7 +50,7 @@ export function Chat({
   onOpen: (update: Update) => void;
 }) {
   const { treeId, tree } = useTree();
-  const { data: session } = authClient.useSession();
+  const { data: session } = useSession();
   const me = session?.user;
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);

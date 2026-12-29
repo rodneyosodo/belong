@@ -5,14 +5,14 @@ import { toast } from 'sonner';
 import { PrimaryButton } from '@/components/tree/ui';
 import { errorText } from '@/hooks/use-tree';
 import { joinApi } from '@/lib/api';
-import { authClient } from '@/lib/auth-client';
+import { useSession } from '@/lib/auth-client';
 
 export const Route = createFileRoute('/join/$token')({ component: JoinPage });
 
 function JoinPage() {
   const { token } = Route.useParams();
   const navigate = useNavigate();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = useSession();
   const [invite, setInvite] = useState<{ tree_name: string; role: string } | null>(null);
   const [error, setError] = useState('');
   const [joining, setJoining] = useState(false);

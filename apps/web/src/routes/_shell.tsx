@@ -3,14 +3,14 @@ import { SidebarInset, SidebarProvider } from '@workspace/ui/components/sidebar'
 import { useState } from 'react';
 
 import { AppSidebar } from '@/components/app-sidebar';
-import { authClient } from '@/lib/auth-client';
+import { useSession } from '@/lib/auth-client';
 
 export const Route = createFileRoute('/_shell')({
   component: ShellLayout,
 });
 
 function ShellLayout() {
-  const { data: session } = authClient.useSession();
+  const { data: session } = useSession();
   const guest = (session?.user as { isAnonymous?: boolean } | undefined)?.isAnonymous;
   // A tree gets the room; everywhere else the sidebar is open. Each remembers its own choice.
   const kind = useLocation({

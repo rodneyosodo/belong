@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { useTree } from '@/hooks/use-tree';
-import { authClient } from '@/lib/auth-client';
+import { useSession } from '@/lib/auth-client';
 import { splitName } from '@/lib/family';
 
 import { Field, inputClass, PrimaryButton } from './ui';
@@ -9,7 +9,7 @@ import { Field, inputClass, PrimaryButton } from './ui';
 /** Starts a tree from three names. Whatever is left empty is simply not added. */
 export function QuickStart({ onDone }: { onDone: (id: string) => void }) {
   const { addPerson } = useTree();
-  const { data: session } = authClient.useSession();
+  const { data: session } = useSession();
   const user = session?.user as { name: string; isAnonymous?: boolean } | undefined;
   const [you, setYou] = useState(user && !user.isAnonymous ? user.name : '');
   const [mother, setMother] = useState('');

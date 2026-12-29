@@ -21,16 +21,23 @@ export const request = <T>(path: string, options?: RequestInit): Promise<T> => {
 };
 
 async function send<T>(path: string, options?: RequestInit): Promise<T> {
+  const payload = options?.body;
+  const isForm = payload instanceof FormData;
+  // Plain GETs and DELETEs stay simple CORS requests; only JSON bodies need the header
+  // (and the multipart boundary for FormData is set by the browser).
+  const headers = new Headers(options?.headers);
+  if (!isForm && payload != null && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
   const res = await fetch(`${env.BELONG_BACKEND_URL}${path}`, {
     credentials: 'include',
     ...options,
-    // The browser sets the multipart boundary itself.
-    headers: options?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
+    headers,
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: 'Request failed' }));
-    throw new Error(body.error ?? `Request failed with status ${res.status}`);
+    const error = await res.json().catch(() => ({ error: 'Request failed' }));
+    throw new Error(error.error ?? `Request failed with status ${res.status}`);
   }
 
   return res.json();
