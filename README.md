@@ -62,25 +62,6 @@ docker compose -f docker-compose.yml --env-file .env up -d
 | Web UI      | http://localhost:5091 |
 | Backend API | http://localhost:5090 |
 
-## Hosting
-
-Invitations and phones need an address others can open. Put the web app and the API behind an HTTPS proxy or tunnel on two subdomains of the same domain:
-
-| Address                         | Forwards to             |
-| ------------------------------- | ----------------------- |
-| `https://belong.example.com`     | `http://localhost:5091` |
-| `https://belong-api.example.com` | `http://localhost:5090` |
-
-Set these in `.env`:
-
-```
-BELONG_FRONTEND_URL=https://belong.example.com
-BELONG_BACKEND_URL=https://belong-api.example.com
-BETTER_AUTH_URL=https://belong-api.example.com
-```
-
-Then start it as in the [Quick Start](#quick-start-docker).
-
 ## Development
 
 ### Prerequisites
