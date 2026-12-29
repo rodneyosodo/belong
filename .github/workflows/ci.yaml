@@ -13,8 +13,23 @@ on:
 
 jobs:
   ci:
-    name: Lint and Build
+    name: Lint, Test and Build
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18.4-alpine3.23
+        env:
+          POSTGRES_USER: belong
+          POSTGRES_PASSWORD: belong
+          POSTGRES_DB: belong
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U belong"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Check out code
@@ -37,6 +52,11 @@ jobs:
 
       - name: Lint
         run: bun run lint
+
+      - name: Test
+        run: bun run test
+        env:
+          BELONG_TEST_DB_URI: postgresql://belong:belong@localhost:5432/belong
 
       - name: Build
         run: bun run build
