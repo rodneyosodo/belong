@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Person, Relationship } from '../src/lib/api';
 import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/dates';
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
-import { Family, initialsOf, isYounger, nameOf, splitName } from '../src/lib/family';
+import { Family, initialsOf, isYounger, nameOf, shorten, splitName } from '../src/lib/family';
 import { findMatch, fromGedcomDate, parseGedcom, toGedcom, toGedcomDate } from '../src/lib/gedcom';
 import {
   autoLayout,
@@ -353,6 +353,13 @@ describe('names, clans and new relatives', () => {
     last_name: 'Obama',
     gender: 'male',
     metadata: { middle_name: 'Hussein Onyango', clan: 'Jok’Obama' },
+  });
+
+  test('a shortened name never ends in half a character', () => {
+    expect(shorten('Christopher田山', 13)).toBe('Christopher田山');
+    expect(shorten('Christopher𠮷田', 13)).toBe('Christopher𠮷田');
+    expect(shorten('Christopher𠮷田中', 13)).toBe('Christopher𠮷…');
+    expect(shorten('Wolfeschlegelstein', 13)).toBe('Wolfeschlege…');
   });
 
   test('a long name, or one long word, is set smaller on the card', () => {

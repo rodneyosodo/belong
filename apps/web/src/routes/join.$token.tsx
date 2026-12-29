@@ -62,7 +62,7 @@ function JoinPage() {
               <PrimaryButton
                 disabled={joining}
                 onClick={join}
-                className="h-auto min-h-9 max-w-full py-2 [overflow-wrap:anywhere]"
+                className="h-auto min-h-9 max-w-full py-2 [overflow-wrap:anywhere] pointer-coarse:h-auto pointer-coarse:min-h-11"
               >
                 Join as {session.user.name}
               </PrimaryButton>

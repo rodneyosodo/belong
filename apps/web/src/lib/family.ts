@@ -251,3 +251,9 @@ export function completeness(p: Person, family: Family, memories: number) {
     next: steps.find(([done]) => !done)?.[2] ?? null,
   };
 }
+
+/** Cuts a name to `max` characters, never through the middle of one. */
+export function shorten(name: string, max: number): string {
+  const chars = [...name];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : name;
+}

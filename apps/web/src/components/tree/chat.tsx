@@ -242,6 +242,7 @@ export function Chat({
                     setDraft(draft.replace(/@([^@\n]*)$/, `@${m.name} `));
                     input.current?.focus();
                   }}
+                  title={m.name}
                   className="w-full truncate px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9]"
                 >
                   {m.name}

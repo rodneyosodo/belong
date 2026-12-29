@@ -5,7 +5,7 @@ import { useTree } from '@/hooks/use-tree';
 import type { Person } from '@/lib/api';
 import { lifespan } from '@/lib/dates';
 import { isPhone } from '@/lib/device';
-import { lineageOf, nameOf } from '@/lib/family';
+import { lineageOf, nameOf, shorten } from '@/lib/family';
 import { accentOf, download } from '@/lib/scene';
 
 import { Empty, inputClass, SoftButton } from './ui';
@@ -20,8 +20,8 @@ const point = (r: number, degrees: number) => {
   return [r * Math.cos(a), r * Math.sin(a)].map((n) => n.toFixed(2)).join(' ');
 };
 
-/** What fits across the circle in the middle. */
-const short = (name: string) => (name.length > 13 ? `${name.slice(0, 12)}…` : name);
+/** How many letters fit across the circle in the middle. */
+const CENTER_FIT = 13;
 
 /** Ancestors as rings around one person: parents, grandparents, great-grandparents… */
 export function FanChart({
@@ -142,7 +142,7 @@ export function FanChart({
                 : 12;
               const fit = Math.max(3, Math.floor(room / (font * 0.56)));
               const name = p ? nameOf(p) : '';
-              const label = name.length > fit ? `${name.slice(0, fit - 1)}…` : name;
+              const label = shorten(name, fit);
               const years = p ? lifespan(p) : '';
               const twoLines = years && (!radial || font >= 9) && years.length <= fit + 2;
               return (
@@ -183,16 +183,19 @@ export function FanChart({
               );
             });
           })}
-          <circle r={CENTER - 3} fill="#fff" stroke={accentOf(person.gender)} strokeWidth={2} />
-          <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={-4}>
-            {short(person.first_name || nameOf(person))}
-          </text>
-          <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={12}>
-            {person.first_name && short(person.last_name)}
-          </text>
-          <text textAnchor="middle" fontSize={10} fill="#5E5954" y={28}>
-            {lifespan(person)}
-          </text>
+          <g>
+            <title>{`${nameOf(person)} ${lifespan(person)}`.trim()}</title>
+            <circle r={CENTER - 3} fill="#fff" stroke={accentOf(person.gender)} strokeWidth={2} />
+            <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={-4}>
+              {shorten(person.first_name || nameOf(person), CENTER_FIT)}
+            </text>
+            <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={12}>
+              {person.first_name && shorten(person.last_name, CENTER_FIT)}
+            </text>
+            <text textAnchor="middle" fontSize={10} fill="#5E5954" y={28}>
+              {lifespan(person)}
+            </text>
+          </g>
         </svg>
       </div>
     </div>

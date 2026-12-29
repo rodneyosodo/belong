@@ -284,7 +284,9 @@ export function PersonChip({
   const content = (
     <>
       <Portrait person={person} className="size-6 text-[10px]" />
-      <span className="truncate">{nameOf(person)}</span>
+      <span title={nameOf(person)} className="truncate">
+        {nameOf(person)}
+      </span>
       {children}
     </>
   );

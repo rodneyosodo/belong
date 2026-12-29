@@ -145,7 +145,7 @@ function InvitationPage() {
             <Button
               onClick={handleAccept}
               disabled={responding}
-              className="bg-[#2F5D4A] hover:bg-[#264C3C]"
+              className="bg-[#2F5D4A] text-[#F5F2E9] hover:bg-[#264C3C]"
             >
               {responding && <Loader2 className="mr-2 size-4 animate-spin" />}
               Accept

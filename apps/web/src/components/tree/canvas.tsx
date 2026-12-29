@@ -566,7 +566,9 @@ function Search({ onPick }: { onPick: (id: string) => void }) {
               >
                 <Portrait person={p} className="size-7 text-[10px]" />
                 <span className="min-w-0">
-                  <span className="block truncate font-medium text-[#2D2926]">{nameOf(p)}</span>
+                  <span title={nameOf(p)} className="block truncate font-medium text-[#2D2926]">
+                    {nameOf(p)}
+                  </span>
                   <span className="block text-xs text-[#8C8782]">{lifespan(p)}</span>
                 </span>
               </button>
