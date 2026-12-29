@@ -1,0 +1,13 @@
+# For a server behind an HTTPS proxy or tunnel: only the proxy can reach the app, and nothing
+# outside Docker can reach the database.
+services:
+  db:
+    ports: !reset []
+
+  backend:
+    ports: !override
+      - ${BELONG_BIND:-127.0.0.1}:5090:5090
+
+  web:
+    ports: !override
+      - ${BELONG_BIND:-127.0.0.1}:5091:5091
