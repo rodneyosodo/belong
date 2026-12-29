@@ -190,7 +190,7 @@ function ImportPage() {
         <div className="w-full max-w-2xl space-y-4">
           <Card className="border-[#DAD6C9] shadow-sm">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
+              <CardTitle className="flex items-center gap-2 font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926]">
                 <Upload className="size-4 text-[#2F5D4A]" />
                 Import GEDCOM
               </CardTitle>

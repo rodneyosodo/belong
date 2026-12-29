@@ -59,7 +59,7 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
             <GitBranchIcon className="size-5 text-[#F5F2E9]" />
           </div>
           <div>
-            <DialogTitle className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
+            <DialogTitle className="font-['Playfair_Display_Variable'] text-xl font-semibold text-[#2D2926]">
               Create New Tree
             </DialogTitle>
             <DialogDescription className="text-sm text-[#5E5954]">

@@ -25,11 +25,11 @@ function LeftPanel() {
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2F5D4A]">
               <LucideGitBranch className="size-6 text-[#F5F2E9]" />
             </div>
-            <span className="font-['Playfair_Display'] text-[28px] font-semibold text-[#F5F2E9]">
+            <span className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#F5F2E9]">
               Belong
             </span>
           </div>
-          <h1 className="font-['Playfair_Display'] text-4xl leading-tight font-semibold text-[#F5F2E9]">
+          <h1 className="font-['Playfair_Display_Variable'] text-4xl leading-tight font-semibold text-[#F5F2E9]">
             Reset your password.
           </h1>
           <p className="text-base leading-relaxed text-[#8C8782]">
@@ -95,7 +95,7 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
               <MailCheck className="size-7 text-[#2F5D4A]" />
             </div>
             <div className="flex flex-col gap-2">
-              <h2 className="font-['Playfair_Display'] text-[28px] font-semibold text-[#2D2926]">
+              <h2 className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#2D2926]">
                 Check your email
               </h2>
               <p className="text-sm text-[#5E5954]">
@@ -121,7 +121,7 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
       <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-16">
         <div className="flex w-full max-w-[400px] flex-col gap-8">
           <div className="flex flex-col gap-2">
-            <h2 className="font-['Playfair_Display'] text-[28px] font-semibold text-[#2D2926]">
+            <h2 className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#2D2926]">
               Forgot password?
             </h2>
             <p className="text-sm text-[#5E5954]">No worries, we&apos;ll send you a reset link.</p>

@@ -185,7 +185,7 @@ function TreeSettingsPage() {
         </div>
       </header>
       <div className="flex flex-1 flex-col gap-6 p-6">
-        <h1 className="font-['Playfair_Display'] text-2xl font-semibold text-[#2D2926]">
+        <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-[#2D2926]">
           Tree Settings
         </h1>
 

@@ -248,7 +248,7 @@ function HomePage() {
                   <div className="space-y-3 p-4">
                     <h3
                       title={tree.name}
-                      className="line-clamp-2 font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]"
+                      className="line-clamp-2 font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926]"
                     >
                       {tree.name}
                     </h3>
@@ -303,7 +303,7 @@ function HomePage() {
                   <div className="space-y-3 p-4">
                     <h3
                       title={tree.name}
-                      className="line-clamp-2 font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]"
+                      className="line-clamp-2 font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926]"
                     >
                       {tree.name}
                     </h3>

@@ -104,7 +104,7 @@ function InvitationPage() {
         <Card className="w-full max-w-md border-[#DAD6C9]">
           <CardContent className="flex flex-col items-center gap-4 py-8">
             <XCircleIcon className="size-12 text-gray-400" />
-            <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
+            <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold text-[#2D2926]">
               Invitation Declined
             </h2>
             <Button onClick={() => navigate({ to: '/' })}>Go to Dashboard</Button>
@@ -121,7 +121,7 @@ function InvitationPage() {
           <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-[#E8E4D8]">
             <MailIcon className="size-6 text-[#2F5D4A]" />
           </div>
-          <CardTitle className="font-['Playfair_Display'] text-xl text-[#2D2926]">
+          <CardTitle className="font-['Playfair_Display_Variable'] text-xl text-[#2D2926]">
             Tree Invitation
           </CardTitle>
           <CardDescription>

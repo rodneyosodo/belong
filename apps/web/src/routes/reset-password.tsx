@@ -21,7 +21,7 @@ function ResetPasswordPage() {
           <AlertCircle className="size-7 text-red-600" />
         </div>
         <div className="flex flex-col items-center gap-1 text-center">
-          <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
+          <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold text-[#2D2926]">
             Invalid or missing token
           </h2>
           <p className="text-sm text-[#5E5954]">
