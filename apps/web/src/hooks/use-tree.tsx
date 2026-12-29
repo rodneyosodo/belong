@@ -148,7 +148,7 @@ function useTreeState(treeId: string) {
       async addPerson(person: Partial<Person>, relate: (id: string) => NewRelation[]) {
         let id = '';
         const ok = await change(
-          `Add ${person.first_name ?? 'person'}`,
+          `Add ${person.first_name || 'person'}`,
           async () => {
             if (id) return personApi.restore(treeId, id);
             const created = await personApi.create(treeId, person);
@@ -251,6 +251,38 @@ function useTreeState(treeId: string) {
           () => relationshipApi.delete(treeId, id),
           () => relationshipApi.restore(treeId, id),
         ),
+
+      /** Birth, adopted, step: the server keeps the kind fixed, so the connection is replaced. */
+      setKind(r: Relationship, type: string) {
+        let id = '';
+        return change(
+          'Change connection',
+          async () => {
+            await relationshipApi.delete(treeId, r.id);
+            try {
+              if (id) await relationshipApi.restore(treeId, id);
+              else {
+                const { person_a_id, person_b_id, metadata } = r;
+                id = (
+                  await relationshipApi.create(treeId, {
+                    person_a_id,
+                    person_b_id,
+                    type,
+                    metadata,
+                  })
+                ).id;
+              }
+            } catch (err) {
+              await relationshipApi.restore(treeId, r.id);
+              throw err;
+            }
+          },
+          async () => {
+            await relationshipApi.delete(treeId, id);
+            await relationshipApi.restore(treeId, r.id);
+          },
+        );
+      },
 
       updateRelationship(r: Relationship, metadata: Record<string, string>) {
         const before = Object.fromEntries(

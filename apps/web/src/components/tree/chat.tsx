@@ -7,7 +7,7 @@ import { errorText, useTree } from '@/hooks/use-tree';
 import { messageApi, treeMembersApi, updatesApi, type Message, type Update } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 
-import { Empty, IconButton, inputClass, Segments } from './ui';
+import { Empty, IconButton, inputClass, panelClass, Segments } from './ui';
 import { Updates } from './updates';
 
 const EMOJI = ['❤️', '👍', '😂', '😮', '😢'];
@@ -41,9 +41,11 @@ export function useUnread(open: boolean) {
 }
 
 export function Chat({
+  floating,
   onClose,
   onOpen,
 }: {
+  floating: boolean;
   onClose: () => void;
   onOpen: (update: Update) => void;
 }) {
@@ -126,7 +128,10 @@ export function Chat({
   return (
     <aside
       aria-label="Family chat"
-      className="absolute inset-0 z-20 flex flex-col bg-[#FBFAF5] md:static md:w-[380px] md:shrink-0 md:border-l md:border-[#D6D0BE]"
+      className={cn(
+        'absolute inset-0 z-20 flex flex-col overflow-hidden max-md:rounded-none',
+        panelClass(floating),
+      )}
     >
       <header className="flex items-center justify-between border-b border-[#EDEAD8] p-4">
         <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">Family</h2>

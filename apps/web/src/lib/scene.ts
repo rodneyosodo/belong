@@ -1,12 +1,13 @@
 import { mediaUrl } from './api';
 import { ageOf, isDeceased, lifespan } from './dates';
-import { initialsOf, isPet, nameOf, type Family } from './family';
-import { CARD_H, CARD_W, edgeShape, type Positions } from './layout';
+import { isPet, nameOf, type Family } from './family';
+import { CARD_H, CARD_W, edgeShape, familyColor, type Positions } from './layout';
 
 export type SceneOptions = {
   photos: boolean;
   dates: boolean;
   ages: boolean;
+  clans: boolean;
   notes: boolean;
   pets: boolean;
   hidden: Set<string>;
@@ -103,24 +104,26 @@ export function buildScene(
     const { x, y } = positions[p.id];
     const cx = CARD_W / 2;
     const id = `clip-${p.id}`;
-    const accent = accentOf(p.gender);
+    const color = familyColor(family, p.id);
     const parts = [
-      `<rect width="${CARD_W}" height="${CARD_H}" rx="16" fill="#fff" stroke="${accent}" stroke-width="2"${isDeceased(p) ? ' stroke-opacity=".6"' : ''}/>`,
+      `<rect width="${CARD_W}" height="${CARD_H}" rx="18" fill="#fff" stroke="${color}" stroke-width="2"/>`,
     ];
     const image = o.photos && p.avatar_url && images.get(p.avatar_url);
-    const top = o.photos ? 118 : 58;
+    const top = o.photos ? 101 : 50;
     if (o.photos) {
       parts.push(
         image
-          ? `<clipPath id="${id}"><circle cx="${cx}" cy="56" r="36"/></clipPath><image href="${escape(image)}" x="${cx - 36}" y="20" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`
-          : `<circle cx="${cx}" cy="56" r="36" fill="${accent}" fill-opacity=".14"/>${text(cx, 64, 22, 600, accent, isPet(p) ? '🐾' : initialsOf(p))}`,
-        `<circle cx="${cx}" cy="56" r="36" fill="none" stroke="${accent}" stroke-opacity=".5"/>`,
+          ? `<clipPath id="${id}"><circle cx="${cx}" cy="48" r="32"/></clipPath><image href="${escape(image)}" x="${cx - 32}" y="16" width="64" height="64" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`
+          : isPet(p)
+            ? text(cx, 56, 22, 600, color, '🐾')
+            : `<clipPath id="${id}"><circle cx="${cx}" cy="48" r="32"/></clipPath><g clip-path="url(#${id})"><path transform="translate(${cx - 32} 16)" d="${FIGURE}" fill="${color}"/></g>`,
+        `<circle cx="${cx}" cy="48" r="32" fill="none" stroke="${image ? color : '#E3DED0'}"/>`,
       );
     }
     let line = top;
-    for (const l of wrap(nameOf(p), 14, 600, CARD_W - 20, 2)) {
-      parts.push(text(cx, line, 14, 600, '#2D2926', l));
-      line += 17;
+    for (const l of wrap(nameOf(p), 13, 600, CARD_W - 20, 2)) {
+      parts.push(text(cx, line, 13, 600, '#2D2926', l));
+      line += 16;
     }
     const life = [
       o.dates && lifespan(p),
@@ -129,6 +132,11 @@ export function buildScene(
     if (life.length) {
       parts.push(text(cx, line + 1, 11, 400, '#5E5954', life.join(' · ')));
       line += 16;
+    }
+    const clan = String(p.metadata?.clan ?? '');
+    if (o.clans && clan) {
+      parts.push(text(cx, line + 1, 10, 500, '#8C8782', wrap(clan, 10, 500, CARD_W - 20, 1)[0]));
+      line += 14;
     }
     const note = o.notes && String(p.metadata?.notes || p.bio || '');
     if (note) {
@@ -161,6 +169,10 @@ export function buildScene(
     height: Math.max(...ys) + CARD_H - y0 + MARGIN * 2 + titleSpace,
   };
 }
+
+/** Head and shoulders in a 64 by 64 square, for people without a photo. */
+export const FIGURE =
+  'M32 13c6.6 0 11 5 11 11.8S38.6 38 32 38s-11-6.4-11-13.2S25.4 13 32 13zM10 64c0-13 8.5-21 17-21.5 1.5 2 3 3 5 3s3.5-1 5-3C45.5 43 54 51 54 64z';
 
 export const accentOf = (gender: string) =>
   gender === 'female' ? '#A65F46' : gender === 'male' ? '#4F7A6B' : '#7D6B3D';

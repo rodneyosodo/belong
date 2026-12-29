@@ -121,7 +121,7 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
           }}
         />
       </SidebarFooter>
-      <SidebarRail />
+      {props.collapsible !== 'offcanvas' && <SidebarRail />}
     </Sidebar>
   );
 }

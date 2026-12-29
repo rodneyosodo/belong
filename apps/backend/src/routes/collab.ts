@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree, requireUser, str } from '../lib/access';
-import { pool } from '../lib/db';
+import { personName, pool } from '../lib/db';
 
 const MESSAGE_QUERY = `
   SELECT m.id, m.user_id, u.name AS author, u.image AS author_image, m.body, m.reactions, m.created_at
@@ -13,7 +13,7 @@ const EMOJI = ['❤️', '👍', '😂', '😮', '😢'];
 const UPDATES_QUERY = `
   WITH items AS (
     SELECT CASE WHEN import_id IS NULL THEN 'person' ELSE 'import' END AS kind, id AS target,
-           trim(first_name || ' ' || last_name) AS name, created_by, created_at,
+           ${personName('persons')} AS name, created_by, created_at,
            COALESCE(import_id::text, created_at::date::text) AS batch
     FROM persons WHERE organization_id = $1 AND deleted_at IS NULL
     UNION ALL
@@ -23,18 +23,18 @@ const UPDATES_QUERY = `
     SELECT 'place', id, name, created_by, created_at, created_at::date::text
     FROM places WHERE organization_id = $1
     UNION ALL
-    SELECT 'media', p.id, trim(p.first_name || ' ' || p.last_name), m.created_by, m.created_at, m.created_at::date::text
+    SELECT 'media', p.id, ${personName('p')}, m.created_by, m.created_at, m.created_at::date::text
     FROM media m JOIN persons p ON p.id = m.person_id
     WHERE m.organization_id = $1 AND p.deleted_at IS NULL
     UNION ALL
     SELECT * FROM (
-      SELECT DISTINCT ON (p.id) 'removed', p.id, trim(p.first_name || ' ' || p.last_name), h.created_by, h.created_at, h.id::text
+      SELECT DISTINCT ON (p.id) 'removed', p.id, ${personName('p')}, h.created_by, h.created_at, h.id::text
       FROM person_history h JOIN persons p ON p.id = h.person_id
       WHERE h.organization_id = $1 AND h.action = 'removed' AND p.deleted_at IS NOT NULL
       ORDER BY p.id, h.created_at DESC
     ) gone
     UNION ALL
-    SELECT 'merged', m.kept_id, trim(p.first_name || ' ' || p.last_name), m.created_by, m.created_at, m.id::text
+    SELECT 'merged', m.kept_id, ${personName('p')}, m.created_by, m.created_at, m.id::text
     FROM person_merges m JOIN persons p ON p.id = m.kept_id
     WHERE m.organization_id = $1 AND m.undone_at IS NULL AND p.deleted_at IS NULL
   )

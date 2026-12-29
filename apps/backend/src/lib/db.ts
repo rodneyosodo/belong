@@ -19,3 +19,7 @@ export async function transaction<T>(fn: (db: PoolClient) => Promise<T>): Promis
     client.release();
   }
 }
+
+/** SQL for a person's full name, however many names they have. */
+export const personName = (table: string) =>
+  `concat_ws(' ', nullif(${table}.first_name, ''), nullif(${table}.metadata->>'middle_name', ''), nullif(${table}.last_name, ''))`;

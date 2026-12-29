@@ -1,11 +1,10 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { SidebarTrigger } from '@workspace/ui/components/sidebar';
 import { Skeleton } from '@workspace/ui/components/skeleton';
+import { cn } from '@workspace/ui/lib/utils';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import {
   BookOpenIcon,
-  CloudAlertIcon,
-  CloudIcon,
   CopyCheckIcon,
   DownloadIcon,
   FanIcon,
@@ -20,28 +19,38 @@ import {
   UserPlusIcon,
   UsersIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { InviteDialog } from '@/components/invite';
 import { Canvas, centerCard } from '@/components/tree/canvas';
 import { Chat, useUnread } from '@/components/tree/chat';
-import { ContextMenu } from '@/components/tree/context-menu';
+import { LineMenu, Menu, type MenuRequest } from '@/components/tree/context-menu';
 import { DuplicatesDialog } from '@/components/tree/duplicates';
 import { FanChart } from '@/components/tree/fan-chart';
 import { Inspector } from '@/components/tree/inspector';
 import { Stories } from '@/components/tree/memories';
-import type { Side } from '@/components/tree/person-card';
+import type { CardActions, Point } from '@/components/tree/person-card';
+import { PhotoCrop } from '@/components/tree/photo-crop';
 import { Places } from '@/components/tree/places';
 import { PrintStudio } from '@/components/tree/print-studio';
 import { QuickStart } from '@/components/tree/quick-start';
 import { RelativeDialog, type RelativeRequest } from '@/components/tree/relative-dialog';
-import { Empty, PrimaryButton, SoftButton } from '@/components/tree/ui';
+import { SaveBadge } from '@/components/tree/save-badge';
+import {
+  BAR,
+  CLANS_LIST,
+  Empty,
+  IconButton,
+  PrimaryButton,
+  SoftButton,
+} from '@/components/tree/ui';
 import { errorText, TreeProvider, useTree } from '@/hooks/use-tree';
-import { backupApi, treeApi, type Person } from '@/lib/api';
-import { copyText } from '@/lib/device';
+import { backupApi, mediaApi, treeApi, type Person } from '@/lib/api';
+import { copyText, isPhone } from '@/lib/device';
+import { isPet, nameOf } from '@/lib/family';
 import { toGedcom } from '@/lib/gedcom';
-import { useSaveState } from '@/lib/save-state';
+import { birthParents, likelyClan, relationsFor, type RelativeKind } from '@/lib/relate';
 import { download } from '@/lib/scene';
 
 const VIEWS = {
@@ -81,7 +90,12 @@ function TreePage() {
   const { tree, data, error, family, positions, canEdit, isMember, undo, redo } = state;
   const flow = useReactFlow();
   const [adding, setAdding] = useState<RelativeRequest | null>(null);
-  const [menu, setMenu] = useState<{ person: Person; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<MenuRequest | null>(null);
+  const [line, setLine] = useState<{ id: string; at: Point } | null>(null);
+  const closeLine = useCallback(() => setLine(null), []);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<{ person: Person; file: File } | null>(null);
+  const closePhoto = useCallback(() => setPhoto(null), []);
   const [chat, setChat] = useState(false);
   const unread = useUnread(chat);
   const [duplicates, setDuplicates] = useState<{ person?: Person } | null>(null);
@@ -99,11 +113,115 @@ function TreePage() {
     [navigate],
   );
   const select = useCallback((person: string | null) => go({ person: person ?? undefined }), [go]);
-  const onAdd = useCallback((person: Person, side: Side) => setAdding({ person, side }), []);
   const closeMenu = useCallback(() => setMenu(null), []);
+
+  /** Puts a relative on the tree at once. Their name is typed on the card that appears. */
+  const { addPerson, deletePerson, updatePerson } = state;
+  const busy = useRef(false);
+  const quickAdd = useCallback(
+    async (person: Person, kind: RelativeKind, otherParent = '') => {
+      if (busy.current) return;
+      busy.current = true;
+      // Keeps the card that was clicked in place while the others make room.
+      select(person.id);
+      const clan = likelyClan(family, person, kind, otherParent);
+      const added = await addPerson(
+        { first_name: '', last_name: '', metadata: clan ? { clan } : {} },
+        (newId) => relationsFor(family, person, kind, newId, { otherParent }),
+      );
+      busy.current = false;
+      if (!added) return;
+      select(added);
+      setNaming(added);
+    },
+    [addPerson, family, select],
+  );
+
+  const addChild = useCallback(
+    (person: Person, at: Point) => {
+      const partners = family.spouses(person.id);
+      if (partners.length < 2) return void quickAdd(person, 'child', partners[0]?.id);
+      setMenu({
+        title: `Child of ${nameOf(person)} and…`,
+        at,
+        items: [
+          ...partners.map((l) => ({
+            label: nameOf(l.person),
+            onPick: () => void quickAdd(person, 'child', l.id),
+          })),
+          { label: 'Other parent not known', onPick: () => void quickAdd(person, 'child') },
+        ],
+      });
+    },
+    [family, quickAdd],
+  );
+  const addParent = useCallback(
+    (person: Person) =>
+      birthParents(family, person.id).length < 2
+        ? void quickAdd(person, 'parent')
+        : setAdding({ person, side: 'parent', kind: 'step-parent' }),
+    [family, quickAdd],
+  );
+
+  const remove = useCallback(
+    async (person: Person) => {
+      if (!(await deletePerson(person))) return;
+      if (selected === person.id) select(null);
+      toast.success(`${nameOf(person)} removed`, {
+        action: { label: 'Undo', onClick: () => undo() },
+      });
+    },
+    [deletePerson, select, selected, undo],
+  );
+
+  const cards = useMemo<CardActions>(
+    () => ({
+      add: (person, side, at) => {
+        if (side === 'parent') return addParent(person);
+        if (side === 'child') return addChild(person, at);
+        setMenu({
+          title: `Beside ${nameOf(person)}`,
+          at,
+          items: [
+            { label: 'Partner', onPick: () => void quickAdd(person, 'spouse') },
+            { label: 'Brother or sister', onPick: () => void quickAdd(person, 'sibling') },
+          ],
+        });
+      },
+      rename: setNaming,
+      saveName: (person, name) => void updatePerson(person.id, name),
+      pickPhoto: (person, file) => setPhoto({ person, file }),
+    }),
+    [addParent, addChild, quickAdd, updatePerson],
+  );
+
   const openMenu = useCallback(
-    (person: Person, x: number, y: number) => setMenu({ person, x, y }),
-    [],
+    (person: Person, at: Point) =>
+      setMenu({
+        title: nameOf(person),
+        at,
+        items: [
+          { label: 'Rename', onPick: () => setNaming(person.id) },
+          ...(isPet(person)
+            ? []
+            : [
+                { label: 'Add parent', onPick: () => addParent(person) },
+                { label: 'Add partner', onPick: () => void quickAdd(person, 'spouse') },
+                { label: 'Add sibling', onPick: () => void quickAdd(person, 'sibling') },
+                { label: 'Add child', onPick: () => addChild(person, at) },
+                {
+                  label: 'Add pet',
+                  onPick: () => setAdding({ person, side: 'child', kind: 'pet' }),
+                },
+                {
+                  label: 'Adopted, step, or already here…',
+                  onPick: () => setAdding({ person, side: 'child', kind: 'adopted' }),
+                },
+              ]),
+          { label: 'Remove from tree', danger: true, onPick: () => void remove(person) },
+        ],
+      }),
+    [addParent, addChild, quickAdd, remove],
   );
   const closePrint = useCallback(() => setPrinting(false), []);
 
@@ -128,8 +246,21 @@ function TreePage() {
   useEffect(() => {
     if (!canEdit) return;
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, select, [role=dialog], [role=menu]'))
+        return;
+      const person = selected && view === 'tree' && family.byId.get(selected);
+      if (person && !document.querySelector('[role=dialog], [role=menu]')) {
+        if (e.key === 'F2') {
+          e.preventDefault();
+          setNaming(person.id);
+        }
+        // Backspace is the delete key of a Mac. Undo brings the person back.
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          void remove(person);
+        }
+      }
       if (!(e.metaKey || e.ctrlKey)) return;
-      if ((e.target as HTMLElement).closest('input, textarea, select, [role=dialog]')) return;
       const key = e.key.toLowerCase();
       if (key !== 'z' && key !== 'y') return;
       e.preventDefault();
@@ -138,7 +269,7 @@ function TreePage() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [undo, redo, canEdit]);
+  }, [undo, redo, canEdit, selected, view, family, remove]);
 
   useEffect(() => {
     if (tree) document.title = `${tree.name} · Belong`;
@@ -170,18 +301,34 @@ function TreePage() {
 
   const person = selected ? family.byId.get(selected) : undefined;
   const empty = !!data && family.persons.length === 0;
+  const relationship = line && family.relationshipById.get(line.id);
+  // The canvas fills the page and everything else floats on it.
+  const canvas = view === 'tree' && !empty;
+  const clans = [...new Set(family.persons.map((p) => String(p.metadata.clan ?? '')))]
+    .filter(Boolean)
+    .toSorted();
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F5F2E9] max-md:pb-14">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[#D6D0BE] bg-[#FBFAF5] px-3 max-md:gap-1.5 max-md:px-2">
-        <SidebarTrigger />
-        <h1 className="min-w-0 truncate font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926] max-md:text-base">
-          {tree?.name ?? <Skeleton className="h-5 w-32" />}
-        </h1>
-        {canEdit && <SaveBadge />}
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F6F4EE] max-md:pb-14">
+      <datalist id={CLANS_LIST}>
+        {clans.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      <header
+        className={cn(
+          'pointer-events-none z-30 flex shrink-0 items-center justify-between gap-2 p-3 *:pointer-events-auto max-md:p-2',
+          canvas && 'absolute inset-x-0 top-0',
+        )}
+      >
+        <div className={cn(BAR, 'min-w-0 gap-1 pr-3 md:flex-initial')}>
+          <SidebarTrigger />
+          <TreeName />
+          {canEdit && !canvas && <SaveBadge />}
+        </div>
         {/* On a phone this is the bar along the bottom, within reach of a thumb. */}
         <nav
           aria-label="Views"
-          className="flex bg-[#EDEAD8] max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:h-14 max-md:border-t max-md:border-[#D6D0BE] max-md:bg-[#FBFAF5] md:mx-auto md:rounded-lg md:p-0.5"
+          className="flex border-[#E3DED0] bg-white/95 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:h-14 max-md:border-t md:gap-0.5 md:rounded-2xl md:border md:p-1 md:shadow-[0_1px_2px_rgba(45,41,38,.06),0_6px_20px_rgba(45,41,38,.08)]"
         >
           {Object.entries(VIEWS).map(([key, v]) => (
             <button
@@ -190,75 +337,52 @@ function TreePage() {
               aria-current={view === key ? 'page' : undefined}
               aria-label={v.label}
               onClick={() => go({ view: key === 'tree' ? undefined : (key as View) })}
-              className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-[#5E5954] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none aria-[current]:text-[#2D2926] max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs max-md:aria-[current]:text-[#7D6B3D] md:aria-[current]:bg-white md:aria-[current]:shadow-sm pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
+              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-[#5E5954] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none aria-[current]:text-[#2D2926] max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs max-md:aria-[current]:text-[#7D6B3D] md:aria-[current]:bg-[#2D2926] md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
             >
               <v.icon className="size-4 max-md:size-5" />
               <span className="md:max-lg:hidden">{v.label}</span>
             </button>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-1.5 md:ml-0">
+        <div className={cn(BAR, 'gap-1 max-md:gap-0')}>
           {canEdit && (
-            <PrimaryButton
-              aria-label="Add person"
-              className="px-2.5 xl:px-4"
+            <IconButton
+              label="Add person"
+              className="xl:w-auto xl:gap-1.5 xl:px-2.5"
               onClick={() => setAdding({ person: null, side: 'child' })}
             >
               <PlusIcon className="size-4" />
-              <span className="hidden xl:inline">Add person</span>
-            </PrimaryButton>
-          )}
-          <SoftButton
-            aria-label="Print and export"
-            title="Print and export"
-            className="px-2.5 max-md:hidden"
-            disabled={!data || empty}
-            onClick={() => setPrinting(true)}
-          >
-            <PrinterIcon className="size-4" />
-            <span className="hidden xl:inline">Print</span>
-          </SoftButton>
-          {tree?.user_role === 'owner' && (
-            <SoftButton
-              aria-label="Invite family"
-              title="Invite family"
-              className="px-2.5"
-              onClick={() => setInviting(true)}
-            >
-              <UserPlusIcon className="size-4" />
-              <span className="hidden xl:inline">Invite</span>
-            </SoftButton>
+              <span className="hidden text-sm font-medium xl:inline">Add person</span>
+            </IconButton>
           )}
           {isMember && (
-            <SoftButton
-              aria-label="Family chat"
-              title="Family chat"
+            <IconButton
+              label="Family chat"
               aria-pressed={chat}
-              className="relative px-2.5 aria-pressed:bg-[#EDEAD8]"
+              className="relative"
               onClick={() => setChat(!chat)}
             >
               <MessageCircleIcon className="size-4" />
               {unread && (
-                <span className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-[#FBFAF5] bg-[#C2410C]">
+                <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full border-2 border-white bg-[#C2410C]">
                   <span className="sr-only">New activity</span>
                 </span>
               )}
-            </SoftButton>
+            </IconButton>
           )}
           <FilesMenu
             onDuplicates={() => setDuplicates({})}
             onPrint={empty ? undefined : () => setPrinting(true)}
           />
           {tree?.user_role === 'owner' && (
-            <Link
-              to="/tree/$id/settings"
-              params={{ id }}
-              aria-label="Settings"
-              title="Settings"
-              className="hidden h-9 items-center rounded-lg border border-[#D6D0BE] bg-white px-2.5 hover:bg-[#F5F2E9] md:inline-flex"
+            <PrimaryButton
+              aria-label="Invite family"
+              className="h-8 rounded-xl px-2.5 xl:px-3.5"
+              onClick={() => setInviting(true)}
             >
-              <SettingsIcon className="size-4" />
-            </Link>
+              <UserPlusIcon className="size-4" />
+              <span className="hidden xl:inline">Invite</span>
+            </PrimaryButton>
           )}
         </div>
       </header>
@@ -304,9 +428,11 @@ function TreePage() {
           ) : view === 'tree' ? (
             <Canvas
               selected={person?.id ?? null}
+              naming={isPhone() ? null : naming}
+              actions={cards}
               onSelect={select}
-              onAdd={onAdd}
               onContextMenu={openMenu}
+              onLine={(lineId, at) => setLine({ id: lineId, at })}
             />
           ) : view === 'fan' ? (
             <FanChart root={person?.id ?? null} onPerson={select} />
@@ -322,12 +448,16 @@ function TreePage() {
             onClose={() => select(null)}
             onSelect={select}
             onLocate={() => locate(person.id)}
-            onAdd={onAdd}
+            onAdd={(p, side) => setAdding({ person: p, side })}
             onMerge={() => setDuplicates({ person })}
+            onPhoto={(file) => setPhoto({ person, file })}
+            floating={canvas}
+            focusName={isPhone() && naming === person.id}
           />
         )}
         {chat && (
           <Chat
+            floating={canvas}
             onClose={() => setChat(false)}
             onOpen={async ({ kind, target, names }) => {
               if (kind === 'removed') {
@@ -359,18 +489,36 @@ function TreePage() {
           }}
         />
       )}
-      {menu && (
-        <ContextMenu
-          {...menu}
-          onClose={closeMenu}
-          onAdd={setAdding}
-          onDelete={async () => {
-            if (await state.deletePerson(menu.person)) {
-              if (selected === menu.person.id) select(null);
-              toast.success('Removed from the tree', {
+      {menu && <Menu {...menu} onClose={closeMenu} />}
+      {line && relationship && (
+        <LineMenu
+          rel={relationship}
+          family={family}
+          at={line.at}
+          onClose={closeLine}
+          onStatus={(status) => void state.updateRelationship(relationship, { status })}
+          onKind={(type) => {
+            closeLine();
+            if (type !== relationship.type) void state.setKind(relationship, type);
+          }}
+          onDisconnect={async () => {
+            closeLine();
+            if (await state.disconnect(relationship.id)) {
+              toast.success('Connection removed', {
                 action: { label: 'Undo', onClick: () => undo() },
               });
             }
+          }}
+        />
+      )}
+      {photo && (
+        <PhotoCrop
+          file={photo.file}
+          onClose={closePhoto}
+          onDone={async (file) => {
+            const uploaded = await mediaApi.upload(id, file, { person_id: photo.person.id });
+            await updatePerson(photo.person.id, { avatar_url: `/api/media/${uploaded.id}` });
+            await state.refreshMemories();
           }}
         />
       )}
@@ -396,19 +544,57 @@ function TreePage() {
   );
 }
 
-function SaveBadge() {
-  const state = useSaveState();
-  const Icon = state === 'failed' ? CloudAlertIcon : CloudIcon;
+/** The owner renames the tree by clicking its name. */
+function TreeName() {
+  const { tree, treeId, setTree } = useTree();
+  const [draft, setDraft] = useState<string | null>(null);
+  const font =
+    "font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926] max-md:text-base";
+  if (!tree) return <Skeleton className="h-5 w-32" />;
+  if (draft !== null) {
+    const save = async () => {
+      const name = draft.trim();
+      setDraft(null);
+      if (!name || name === tree.name) return;
+      try {
+        setTree({ ...(await treeApi.update(treeId, { name })), user_role: tree.user_role });
+        window.dispatchEvent(new Event('trees-changed'));
+      } catch (err) {
+        toast.error(errorText(err));
+      }
+    };
+    return (
+      <input
+        autoFocus
+        aria-label="Name of the tree"
+        value={draft}
+        maxLength={200}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') setDraft(null);
+        }}
+        className={`w-56 min-w-0 rounded-md bg-[#F6F4EE] px-1 outline-none ${font}`}
+      />
+    );
+  }
   return (
-    <span
-      role="status"
-      className={`flex items-center gap-1 text-xs whitespace-nowrap ${state === 'failed' ? 'text-red-700' : 'text-[#5E5954] max-md:sr-only'}`}
-    >
-      <Icon className="size-3.5" />
-      <span className="max-md:sr-only">
-        {{ saved: 'Saved', saving: 'Saving…', failed: 'Last change not saved' }[state]}
-      </span>
-    </span>
+    <h1 className={`min-w-0 truncate ${font}`}>
+      {tree.user_role === 'owner' ? (
+        <button
+          type="button"
+          title="Click to rename"
+          onClick={() => setDraft(tree.name)}
+          className="max-w-full truncate rounded-md px-1 hover:bg-[#F1EEE5] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none"
+        >
+          {tree.name}
+        </button>
+      ) : (
+        <span className="px-1">{tree.name}</span>
+      )}
+    </h1>
   );
 }
 
@@ -461,17 +647,11 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
     'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-[#F5F2E9] pointer-coarse:py-3';
   return (
     <div ref={ref} className="relative">
-      <SoftButton
-        aria-label="Share and files"
-        title="Share and files"
-        aria-expanded={open}
-        className="px-2.5"
-        onClick={() => setOpen(!open)}
-      >
+      <IconButton label="Share and files" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Share2Icon className="size-4" />
-      </SoftButton>
+      </IconButton>
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-1 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border border-[#D6D0BE] bg-white py-1 shadow-lg">
+        <div className="absolute top-full right-0 z-30 mt-2 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border border-[#D6D0BE] bg-white py-1 shadow-lg">
           {tree.user_role === 'owner' && (
             <Link
               to="/tree/$id/settings"
@@ -483,14 +663,14 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
             </Link>
           )}
           {tree.user_role === 'owner' && (
-            <Link to="/tree/$id/settings" params={{ id: treeId }} className={`${item} md:hidden`}>
+            <Link to="/tree/$id/settings" params={{ id: treeId }} className={item}>
               <SettingsIcon className="size-4 text-[#7D6B3D]" /> Settings
             </Link>
           )}
           {onPrint && (
             <button
               type="button"
-              className={`${item} md:hidden`}
+              className={item}
               onClick={() => {
                 setOpen(false);
                 onPrint();

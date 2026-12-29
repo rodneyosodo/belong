@@ -1,84 +1,163 @@
 import { useEffect, useRef } from 'react';
 
-import type { Person } from '@/lib/api';
-import { isPet, nameOf } from '@/lib/family';
+import type { Relationship } from '@/lib/api';
+import { lineageOf, nameOf, type Family } from '@/lib/family';
 
-import type { RelativeRequest } from './relative-dialog';
+import type { Point } from './person-card';
+import { Segments } from './ui';
 
-const ITEMS: { label: string; side: RelativeRequest['side']; kind: RelativeRequest['kind'] }[] = [
-  { label: 'Add parent', side: 'parent', kind: 'parent' },
-  { label: 'Add partner', side: 'partner', kind: 'spouse' },
-  { label: 'Add sibling', side: 'partner', kind: 'sibling' },
-  { label: 'Add child', side: 'child', kind: 'child' },
-  { label: 'Add pet', side: 'child', kind: 'pet' },
-];
-
-export function ContextMenu({
-  person,
-  x,
-  y,
-  onAdd,
-  onDelete,
+/** A small panel at the pointer that closes on Escape or a press anywhere else. */
+function Popup({
+  label,
+  at,
   onClose,
+  className,
+  children,
+  ...props
 }: {
-  person: Person;
-  x: number;
-  y: number;
-  onAdd: (request: RelativeRequest) => void;
-  onDelete: () => void;
+  label: string;
+  at: Point;
   onClose: () => void;
+  className: string;
+  children: React.ReactNode;
+  role: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const box = ref.current!;
+    const { width, height } = box.getBoundingClientRect();
+    box.style.left = `${Math.max(8, Math.min(at.x, window.innerWidth - width - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - height - 8))}px`;
+  }, [at]);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
     ref.current?.querySelector('button')?.focus();
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', onDown);
+    const onDown = (e: Event) => !ref.current?.contains(e.target as Node) && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        from?.focus?.();
+      }
+    };
+    document.addEventListener('pointerdown', onDown, true);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown, true);
       document.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
-  const item =
-    'block w-full px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9] focus:bg-[#F5F2E9] focus:outline-none';
   return (
     <div
       ref={ref}
-      role="menu"
-      aria-label={nameOf(person)}
-      style={{
-        left: Math.min(x, window.innerWidth - 190),
-        top: Math.min(y, window.innerHeight - 230),
-      }}
-      className="fixed z-50 w-44 rounded-xl border border-[#D6D0BE] bg-white py-1 shadow-lg"
+      aria-label={label}
+      className={`fixed z-50 rounded-xl border border-[#DDD8CA] bg-white shadow-lg ${className}`}
+      {...props}
     >
-      {!isPet(person) &&
-        ITEMS.map((i) => (
+      {children}
+    </div>
+  );
+}
+
+export type MenuItem = { label: string; danger?: boolean; onPick: () => void };
+export type MenuRequest = { title: string; at: Point; items: MenuItem[] };
+
+export function Menu({ title, at, items, onClose }: MenuRequest & { onClose: () => void }) {
+  return (
+    <Popup role="menu" label={title} at={at} onClose={onClose} className="w-56 py-1">
+      <p className="truncate px-3 pt-1 pb-1.5 text-xs font-medium text-[#6B665E]">{title}</p>
+      <div className="max-h-72 overflow-y-auto">
+        {items.map((i, n) => (
           <button
-            key={i.label}
+            key={n}
             type="button"
             role="menuitem"
-            className={item}
+            onKeyDown={(e) => {
+              const step = { ArrowDown: 'next', ArrowUp: 'previous' }[e.key];
+              if (!step) return;
+              e.preventDefault();
+              const next = e.currentTarget[`${step}ElementSibling` as 'nextElementSibling'];
+              (next as HTMLElement | null)?.focus();
+            }}
+            className={`block w-full truncate px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9] focus:bg-[#F5F2E9] focus:outline-none pointer-coarse:py-3 ${i.danger ? 'text-red-700' : 'text-[#2D2926]'}`}
             onClick={() => {
-              onAdd({ person, side: i.side, kind: i.kind });
               onClose();
+              i.onPick();
             }}
           >
             {i.label}
           </button>
         ))}
+      </div>
+    </Popup>
+  );
+}
+
+const PARTNER_KINDS = [
+  { value: '', label: 'Married' },
+  { value: 'partner', label: 'Partners' },
+  { value: 'divorced', label: 'Divorced' },
+];
+const PARENT_KINDS = [
+  { value: 'child', label: 'By birth' },
+  { value: 'adopted', label: 'Adopted' },
+  { value: 'step-parent', label: 'Step' },
+];
+const SIBLING_KINDS = [
+  { value: 'sibling', label: 'Sibling' },
+  { value: 'half-sibling', label: 'Half-sibling' },
+];
+
+/** What a line between two people means, changed right where it is. */
+export function LineMenu({
+  rel,
+  family,
+  at,
+  onStatus,
+  onKind,
+  onDisconnect,
+  onClose,
+}: {
+  rel: Relationship;
+  family: Family;
+  at: Point;
+  onStatus: (status: string) => void;
+  onKind: (type: string) => void;
+  onDisconnect: () => void;
+  onClose: () => void;
+}) {
+  const a = nameOf(family.byId.get(rel.person_a_id)!);
+  const b = nameOf(family.byId.get(rel.person_b_id)!);
+  const lineage = lineageOf(rel.type);
+  const title = lineage ? `${a}, parent of ${b}` : `${a} and ${b}`;
+  return (
+    <Popup role="dialog" label={title} at={at} onClose={onClose} className="w-72 p-3">
+      <p className="mb-2 text-sm font-medium text-[#2D2926]">{title}</p>
+      {rel.type === 'spouse' ? (
+        <Segments
+          label="Status"
+          value={String(rel.metadata?.status ?? '')}
+          options={PARTNER_KINDS}
+          onChange={onStatus}
+        />
+      ) : (
+        <Segments
+          label="Kind"
+          value={
+            lineage
+              ? { birth: 'child', adopted: 'adopted', step: 'step-parent' }[lineage]
+              : rel.type
+          }
+          options={lineage ? PARENT_KINDS : SIBLING_KINDS}
+          onChange={onKind}
+        />
+      )}
       <button
         type="button"
-        role="menuitem"
-        className={`${item} text-red-700`}
-        onClick={() => {
-          onDelete();
-          onClose();
-        }}
+        onClick={onDisconnect}
+        className="mt-2 rounded-md px-1 py-1 text-sm text-red-700 hover:underline focus-visible:ring-2 focus-visible:ring-red-700/40 focus-visible:outline-none pointer-coarse:py-2.5"
       >
-        Remove from tree
+        Remove this connection
       </button>
-    </div>
+    </Popup>
   );
 }

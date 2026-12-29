@@ -1,6 +1,6 @@
 import type { Person, Relationship } from './api';
 import { isDeceased, normalizeDate, parseDate } from './dates';
-import { Family, isPet, lineageOf } from './family';
+import { Family, fullName, isPet, lineageOf } from './family';
 
 export type ParsedPerson = {
   first_name: string;
@@ -104,6 +104,10 @@ export function parseGedcom(text: string): ParsedGedcom {
       .join('\n\n')
       .replaceAll('@@', '@')
       .trim();
+    // GEDCOM has no clan, so it travels as a fact with a type, which every program keeps.
+    const clan = r.children.find(
+      (c) => c.tag === 'FACT' && /^(clan|tribe)$/i.test(valueAt(c, 'TYPE')),
+    );
     const metadata = {
       notes: note,
       birth_place: valueAt(r, 'BIRT', 'PLAC'),
@@ -112,6 +116,7 @@ export function parseGedcom(text: string): ParsedGedcom {
       education: valueAt(r, 'EDUC'),
       religion: valueAt(r, 'RELI'),
       nationality: valueAt(r, 'NATI'),
+      clan: clan ? valueAt(clan) : '',
     };
     persons.push({
       first_name: first,
@@ -199,7 +204,7 @@ export function toGedcom(
   const lines: string[] = [];
   const put = (level: number, tag: string, value = '') => {
     const [head, ...rest] = (
-      tag === 'NOTE' || tag === 'PLAC' || tag === 'OCCU' || tag === 'NAME'
+      tag === 'NOTE' || tag === 'PLAC' || tag === 'OCCU' || tag === 'NAME' || tag === 'FACT'
         ? value.replace(v7 ? /^@/ : /@/g, '@@')
         : value
     ).split(/\r?\n/);
@@ -257,8 +262,9 @@ export function toGedcom(
   for (const p of persons) {
     const meta = p.metadata as Record<string, string | undefined>;
     lines.push(`0 ${xref.get(p.id)} INDI`);
-    put(1, 'NAME', `${p.first_name} /${p.last_name}/`.trim());
-    if (p.first_name) put(2, 'GIVN', p.first_name);
+    const given = fullName({ ...p, last_name: '' });
+    put(1, 'NAME', `${given} /${p.last_name}/`.trim());
+    if (given) put(2, 'GIVN', given);
     if (p.last_name) put(2, 'SURN', p.last_name);
     const sex = { male: 'M', female: 'F', other: v7 ? 'X' : 'U' }[p.gender];
     if (sex) put(1, 'SEX', sex);
@@ -268,6 +274,10 @@ export function toGedcom(
     if (meta.education) put(1, 'EDUC', meta.education);
     if (meta.religion) put(1, 'RELI', meta.religion);
     if (meta.nationality) put(1, 'NATI', meta.nationality);
+    if (meta.clan) {
+      put(1, 'FACT', meta.clan);
+      put(2, 'TYPE', 'Clan');
+    }
     const note = [p.bio, meta.notes].filter(Boolean).join('\n\n');
     if (note) put(1, 'NOTE', note);
     for (const f of famList) {
@@ -305,8 +315,8 @@ export function toGedcom(
 
 /** Existing person who is very likely the same as an imported one: same name, compatible birth year. */
 export function findMatch(p: ParsedPerson, existing: Person[]): Person | undefined {
-  const key = (x: { first_name: string; last_name: string }) =>
-    `${x.first_name} ${x.last_name}`.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const key = (x: Person | ParsedPerson) =>
+    fullName(x).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
   const name = key(p);
   const year = parseDate(p.date_of_birth)?.year;
   const matches = existing.filter((e) => {

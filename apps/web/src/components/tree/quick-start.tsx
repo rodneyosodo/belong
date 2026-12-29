@@ -2,14 +2,9 @@ import { useState } from 'react';
 
 import { useTree } from '@/hooks/use-tree';
 import { authClient } from '@/lib/auth-client';
+import { splitName } from '@/lib/family';
 
 import { Field, inputClass, PrimaryButton } from './ui';
-
-const splitName = (name: string) => {
-  const words = name.trim().split(/\s+/);
-  const last_name = words.length > 1 ? words.pop()! : '';
-  return { first_name: words.join(' '), last_name };
-};
 
 /** Starts a tree from three names. Whatever is left empty is simply not added. */
 export function QuickStart({ onDone }: { onDone: (id: string) => void }) {

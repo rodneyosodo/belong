@@ -3,10 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import type { Person, Relationship } from '../src/lib/api';
 import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/dates';
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
-import { Family } from '../src/lib/family';
+import { Family, initialsOf, nameOf, splitName } from '../src/lib/family';
 import { findMatch, fromGedcomDate, parseGedcom, toGedcom, toGedcomDate } from '../src/lib/gedcom';
 import { autoLayout, CARD_H, CARD_W, edgeShape, placeMissing } from '../src/lib/layout';
 import { paginate, type PrintSetup } from '../src/lib/print';
+import { likelyClan, relationsFor } from '../src/lib/relate';
 import { buildScene } from '../src/lib/scene';
 
 const person = (id: string, extra: Partial<Person> = {}): Person => ({
@@ -211,10 +212,7 @@ describe('family lines', () => {
     ['a', 'b'].flatMap((c) => [rel('dad', 'child', c), rel('mum', 'child', c)]),
   );
   const bars = (pos: Record<string, { x: number; y: number }>, horizontal: boolean) =>
-    f.relationships.map((r) => {
-      const path = edgeShape(f, pos, r.id, horizontal)!.path;
-      return +path.match(horizontal ? /H (\S+)/ : /V (\S+)/)![1];
-    });
+    f.relationships.map((r) => edgeShape(f, pos, r.id, horizontal)!.bar!);
 
   test('siblings at different heights share one bar, between parents and the nearest child', () => {
     const down = bars(
@@ -253,6 +251,109 @@ describe('family lines', () => {
     expect(new Set(above).size).toBe(1);
     expect(above[0]).toBeGreaterThan(300 + CARD_H);
     expect(above[0]).toBeLessThan(900);
+  });
+});
+
+describe('a home with several wives', () => {
+  const wives = ['w1', 'w2', 'w3', 'w4'];
+  const born: [string, string, string][] = wives.flatMap((w, i) =>
+    [3, 1, 2].map((n): [string, string, string] => [`${w}-c${n}`, w, `${1950 + i * 8 + n}`]),
+  );
+  const f = new Family(
+    [
+      ...['mzee', ...wives].map((id) => person(id)),
+      ...born.map(([id, , year]) => person(id, { date_of_birth: year })),
+      person('bride'),
+    ],
+    [
+      ...wives.map((w) => rel('mzee', 'spouse', w)),
+      ...born.flatMap(([id, mother]) => [rel('mzee', 'child', id), rel(mother, 'child', id)]),
+      rel('w2-c1', 'spouse', 'bride'),
+    ],
+  );
+
+  test.each(['TB', 'LR'] as const)('%s: children stay with their mother, eldest first', (mode) => {
+    const pos = autoLayout(f, mode);
+    const axis = mode === 'TB' ? 'x' : 'y';
+    const inOrder = (ids: string[]) => ids.toSorted((a, b) => pos[a][axis] - pos[b][axis]);
+    expect(inOrder(['mzee', ...wives])).toEqual(['w1', 'w2', 'mzee', 'w3', 'w4']);
+    expect(inOrder(born.map(([id]) => id))).toEqual(
+      wives.flatMap((w) => [1, 2, 3].map((n) => `${w}-c${n}`)),
+    );
+  });
+
+  test('every mother has her own color and height, and hangs her children below her', () => {
+    const pos = autoLayout(f, 'TB');
+    const lines = wives.map((w) => edgeShape(f, pos, `${w}-child-${w}-c1`, false)!);
+    expect(new Set(lines.map((l) => l.color)).size).toBe(4);
+    expect(new Set(lines.map((l) => l.bar)).size).toBe(4);
+    lines.forEach((l, i) =>
+      expect(l.path).toStartWith(`M ${pos[wives[i]].x + CARD_W / 2} ${pos[wives[i]].y + CARD_H}`),
+    );
+    // No bar passes through the line that drops from another mother.
+    wives.forEach((w, i) => {
+      const x = pos[w].x + CARD_W / 2;
+      wives.forEach((other, k) => {
+        if (i === k) return;
+        const at = [pos[other].x, ...[1, 2, 3].map((n) => pos[`${other}-c${n}`].x)].map(
+          (left) => left + CARD_W / 2,
+        );
+        const passes = x > Math.min(...at) && x < Math.max(...at);
+        expect(passes && lines[k].bar! < lines[i].bar!).toBe(false);
+      });
+    });
+    const fathers = edgeShape(f, pos, 'mzee-child-w1-c1', false)!;
+    expect(fathers.path).toBe(lines[0].path);
+  });
+
+  test('a marriage line passes over the wives in between, not behind them', () => {
+    const pos = autoLayout(f, 'TB');
+    const heart = (w: string) => edgeShape(f, pos, `mzee-spouse-${w}`, false)!.heart!;
+    expect(heart('w1').y).toBeLessThan(pos.w1.y);
+    expect(heart('w4').y).toBeLessThan(pos.w4.y);
+    expect(heart('w2').y).toBe(pos.w2.y + CARD_H / 2);
+  });
+});
+
+describe('names, clans and new relatives', () => {
+  const barack = person('b', {
+    first_name: 'Barack',
+    last_name: 'Obama',
+    gender: 'male',
+    metadata: { middle_name: 'Hussein Onyango', clan: 'Jok’Obama' },
+  });
+
+  test('people can have any number of names', () => {
+    expect(nameOf(barack)).toBe('Barack Hussein Onyango Obama');
+    expect(initialsOf(barack)).toBe('BO');
+    expect(nameOf(person('x', { first_name: '' }))).toBe('Unnamed');
+    expect(splitName('Barack Hussein Onyango Obama')).toEqual({
+      first_name: 'Barack',
+      last_name: 'Obama',
+      metadata: { middle_name: 'Hussein Onyango' },
+    });
+    expect(splitName('Zawadi')).toEqual({ first_name: 'Zawadi', last_name: '', metadata: {} });
+  });
+
+  test.each(['5.5.1', '7.0'] as const)('GEDCOM %s keeps every name and the clan', (version) => {
+    const [back] = parseGedcom(toGedcom([barack], [], version)).persons;
+    expect(nameOf(back)).toBe('Barack Hussein Onyango Obama');
+    expect(back.metadata.clan).toBe('Jok’Obama');
+    expect(findMatch(back, [barack])).toBe(barack);
+  });
+
+  test('a child follows the father’s clan, a sibling shares the parents', () => {
+    const f = new Family(
+      [barack, person('m', { gender: 'female' }), person('c')],
+      [rel('b', 'spouse', 'm'), rel('b', 'child', 'c'), rel('m', 'child', 'c')],
+    );
+    expect(likelyClan(f, f.byId.get('m')!, 'child', 'b')).toBe('Jok’Obama');
+    expect(likelyClan(f, f.byId.get('m')!, 'spouse')).toBe('');
+    const links = relationsFor(f, f.byId.get('c')!, 'sibling', 'new');
+    expect(links.map((l) => [l.person_a_id, l.person_b_id, l.type])).toEqual([
+      ['b', 'new', 'child'],
+      ['m', 'new', 'child'],
+    ]);
   });
 });
 
@@ -550,6 +651,7 @@ describe('print', () => {
       photos: true,
       dates: true,
       ages: true,
+      clans: true,
       notes: false,
       pets: true,
       horizontal: false,
@@ -560,6 +662,7 @@ describe('print', () => {
     expect(draw()).toContain('&#60;b&#62;&#38;');
     expect(draw()).not.toContain('Secret');
     expect(draw({ notes: true })).toContain('Secret');
-    expect(draw({ hidden: new Set(['b']) })).not.toContain('<path');
+    expect(draw()).toContain('#C98A9B');
+    expect(draw({ hidden: new Set(['b']) })).not.toContain('#C98A9B');
   });
 });
