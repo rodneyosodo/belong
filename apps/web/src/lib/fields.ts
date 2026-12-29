@@ -3,6 +3,8 @@ import { formatDate } from './dates';
 
 /** Extra details kept in a person's metadata, in the order they are shown. */
 export const DETAILS: [string, string][] = [
+  ['middle_name', 'Other names'],
+  ['clan', 'Clan'],
   ['maiden_name', 'Birth surname'],
   ['nickname', 'Known as'],
   ['birth_place', 'Birthplace'],
@@ -13,6 +15,11 @@ export const DETAILS: [string, string][] = [
   ['religion', 'Religion'],
   ['contact', 'Contact'],
 ];
+
+/** Shown with the name; the rest sits under More details. */
+const MAIN = ['middle_name', 'clan'];
+export const MAIN_DETAILS = DETAILS.filter(([key]) => MAIN.includes(key));
+export const MORE_DETAILS = DETAILS.filter(([key]) => !MAIN.includes(key));
 
 const LABELS: Record<string, string> = {
   first_name: 'First name',

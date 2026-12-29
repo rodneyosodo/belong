@@ -1,4 +1,5 @@
 import type { Person, Relationship } from './api';
+import { parseDate } from './dates';
 
 // Lineage rows all read "person_a is a parent of person_b", whatever the type is called.
 const LINEAGE: Record<string, 'birth' | 'adopted' | 'step'> = {
@@ -16,13 +17,41 @@ export type Link = { id: string; person: Person; rel: Relationship };
 
 export const isPet = (p: Person) => !!p.metadata?.species;
 
-export const nameOf = (p: Person) => `${p.first_name} ${p.last_name}`.trim() || 'Unnamed';
+type Named = Pick<Person, 'first_name' | 'last_name'> & { metadata?: Record<string, unknown> };
+
+/** Every name in the order it is said. People can have as many as they like in the middle. */
+export const fullName = (p: Named) =>
+  [p.first_name, String(p.metadata?.middle_name ?? ''), p.last_name]
+    .map((n) => n.trim())
+    .filter(Boolean)
+    .join(' ');
+
+export const nameOf = (p: Named) => fullName(p) || 'Unnamed';
+
+export const isUnnamed = (p: Person) => ['', 'Unnamed'].includes(fullName(p));
+
+export function splitName(name: string): Partial<Person> {
+  const words = name.trim().split(/\s+/);
+  const first_name = words.shift()!;
+  const last_name = words.pop() ?? '';
+  return { first_name, last_name, metadata: words.length ? { middle_name: words.join(' ') } : {} };
+}
+
+/** Eldest first. People without a birth date stay in the order they were added, at the end. */
+export function isYounger(a: Person, b: Person): boolean {
+  const born = (p: Person) => {
+    const d = parseDate(p.date_of_birth);
+    return d ? d.year * 10_000 + (d.month ?? 0) * 100 + (d.day ?? 0) : Infinity;
+  };
+  const [x, y] = [born(a), born(b)];
+  return x === y ? a.created_at > b.created_at : x > y;
+}
 
 export const initialsOf = (p: Person) =>
   nameOf(p)
     .split(/\s+/)
+    .filter((_, i, all) => i === 0 || i === all.length - 1)
     .map((w) => [...w][0])
-    .slice(0, 2)
     .join('')
     .toUpperCase();
 

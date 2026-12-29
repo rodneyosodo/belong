@@ -23,7 +23,7 @@ function ShellLayout() {
       onOpenChange={(next) => setOpen((prev) => ({ ...prev, [kind]: next }))}
     >
       {/* Visitors to a public or embedded tree have no trees of their own to list. */}
-      {session && <AppSidebar />}
+      {session && <AppSidebar collapsible={kind === 'tree' ? 'offcanvas' : 'icon'} />}
       <SidebarInset className="h-svh min-w-0 overflow-y-auto">
         {guest && (
           <p className="flex shrink-0 flex-wrap justify-center gap-x-2 bg-[#2D2926] px-4 py-2 text-center text-sm text-[#F5F2E9]">

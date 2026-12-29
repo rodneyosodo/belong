@@ -1,3 +1,4 @@
+import { cn } from '@workspace/ui/lib/utils';
 import {
   CameraIcon,
   ChevronDownIcon,
@@ -8,25 +9,27 @@ import {
   UnlinkIcon,
   XIcon,
 } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { errorText, useTree } from '@/hooks/use-tree';
 import { mediaApi, type Memory, type Person, type Relationship } from '@/lib/api';
 import { ageOf, formatDate, isDeceased, lifespan } from '@/lib/dates';
 import { completeness, isPet, lineageOf, nameOf, type Link } from '@/lib/family';
-import { DETAILS } from '@/lib/fields';
+import { MAIN_DETAILS, MORE_DETAILS } from '@/lib/fields';
 
+import { PARENT_KINDS, parentKind } from './context-menu';
 import { History } from './history';
 import { AttachButton, MediaTile, MemoryDialog, timeline, TimelineEntry } from './memories';
 import type { Side } from './person-card';
-import { PhotoCrop } from './photo-crop';
 import {
+  CLANS_LIST,
   CommitInput,
   DateInput,
   Field,
   IconButton,
   inputClass,
+  panelClass,
   PersonChip,
   Portrait,
   Segments,
@@ -40,6 +43,10 @@ export function Inspector({
   onLocate,
   onAdd,
   onMerge,
+  onPhoto,
+  floating,
+  focusName,
+  onNameFocused,
 }: {
   person: Person;
   onClose: () => void;
@@ -47,14 +54,25 @@ export function Inspector({
   onLocate: () => void;
   onAdd: (person: Person, side: Side) => void;
   onMerge: () => void;
+  onPhoto: (file: File) => void;
+  floating: boolean;
+  /** Someone just added on a phone, where the card is too small to type on. */
+  focusName: boolean;
+  onNameFocused: () => void;
 }) {
   const tree = useTree();
   const { family, canEdit, isMember, treeId, updatePerson, memories, places, media } = tree;
   const [tab, setTab] = useState<'about' | 'family' | 'timeline' | 'history'>('about');
   const [editing, setEditing] = useState<Memory | 'new' | null>(null);
-  const [crop, setCrop] = useState<File | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
-  const closeCrop = useCallback(() => setCrop(null), []);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focusName) return;
+    // The name is on the first tab, which may have to appear before it can take the focus.
+    if (tab !== 'about') return setTab('about');
+    panel.current?.querySelector<HTMLInputElement>('input:not([type=file])')?.focus();
+    onNameFocused();
+  }, [focusName, tab, onNameFocused]);
 
   const entries = useMemo(
     () => timeline({ family, memories, places }, person.id),
@@ -71,8 +89,12 @@ export function Inspector({
 
   return (
     <aside
+      ref={panel}
       aria-label={nameOf(person)}
-      className="absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col rounded-t-2xl border-t border-[#D6D0BE] bg-[#FBFAF5] shadow-2xl md:static md:h-auto md:w-[380px] md:shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"
+      className={cn(
+        'absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col overflow-hidden rounded-t-2xl border-t border-[#D6D0BE] shadow-2xl',
+        panelClass(floating),
+      )}
     >
       <header className="flex items-center gap-3 p-4 pb-3">
         <button
@@ -96,7 +118,8 @@ export function Inspector({
           hidden
           aria-label="Choose a portrait"
           onChange={(e) => {
-            setCrop(e.target.files?.[0] ?? null);
+            const file = e.target.files?.[0];
+            if (file) onPhoto(file);
             e.target.value = '';
           }}
         />
@@ -176,6 +199,20 @@ export function Inspector({
                   )}
                 </Field>
               )}
+              {!pet &&
+                MAIN_DETAILS.filter(([key]) => canEdit || text(key)).map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    {(id) => (
+                      <CommitInput
+                        id={id}
+                        disabled={!canEdit}
+                        list={key === 'clan' ? CLANS_LIST : undefined}
+                        value={text(key)}
+                        onCommit={setMeta(key)}
+                      />
+                    )}
+                  </Field>
+                ))}
             </div>
             {!pet && (
               <Segments
@@ -252,14 +289,14 @@ export function Inspector({
             {!pet && (
               <details
                 className="group/details"
-                open={!canEdit || DETAILS.some(([k]) => person.metadata[k])}
+                open={!canEdit || MORE_DETAILS.some(([k]) => person.metadata[k])}
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg py-1 text-sm font-medium text-[#2D2926]">
                   More details
                   <ChevronDownIcon className="size-4 transition-transform group-open/details:rotate-180" />
                 </summary>
                 <div className="mt-2 grid grid-cols-2 gap-3">
-                  {DETAILS.filter(
+                  {MORE_DETAILS.filter(
                     ([key]) =>
                       (canEdit || text(key)) && (key !== 'death_place' || isDeceased(person)),
                   ).map(([key, label]) => (
@@ -360,17 +397,6 @@ export function Inspector({
           onClose={() => setEditing(null)}
         />
       )}
-      {crop && (
-        <PhotoCrop
-          file={crop}
-          onClose={closeCrop}
-          onDone={async (file) => {
-            const uploaded = await mediaApi.upload(treeId, file, { person_id: person.id });
-            await updatePerson(person.id, { avatar_url: `/api/media/${uploaded.id}` });
-            await tree.refreshMemories();
-          }}
-        />
-      )}
     </aside>
   );
 }
@@ -384,7 +410,7 @@ function FamilyTab({
   onSelect: (id: string) => void;
   onAdd: (person: Person, side: Side) => void;
 }) {
-  const { family, people, canEdit, disconnect } = useTree();
+  const { family, people, canEdit, disconnect, setKind } = useTree();
   const [other, setOther] = useState('');
   const pets = family.persons.filter((p) => p.metadata.owner_id === person.id);
   const owner = isPet(person) && family.byId.get(String(person.metadata.owner_id));
@@ -397,14 +423,27 @@ function FamilyTab({
     );
   }
 
-  const kindLabel = (l: Link) => {
-    const kind = lineageOf(l.rel.type);
-    return kind === 'birth' ? '' : kind;
-  };
   const row = (l: Link) => (
     <li key={l.id} className="flex items-center gap-2">
       <PersonChip person={l.person} onClick={() => onSelect(l.id)} />
-      {kindLabel(l) && <span className="text-xs text-[#8C8782]">{kindLabel(l)}</span>}
+      {canEdit && lineageOf(l.rel.type) ? (
+        <select
+          aria-label={`Connection to ${nameOf(l.person)}`}
+          value={parentKind(l.rel.type)}
+          onChange={(e) => setKind(l.rel, e.target.value)}
+          className={`${inputClass} h-8 w-auto px-1.5 text-xs`}
+        >
+          {PARENT_KINDS.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        ['adopted', 'step'].includes(lineageOf(l.rel.type)) && (
+          <span className="text-xs text-[#8C8782]">{lineageOf(l.rel.type)}</span>
+        )
+      )}
       {canEdit && (
         <IconButton
           label={`Disconnect ${nameOf(l.person)}`}

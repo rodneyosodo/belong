@@ -1,39 +1,49 @@
 import { graphlib, layout as dagre } from '@dagrejs/dagre';
 
-import { isPet, lineageOf, type Family } from './family';
+import type { Person } from './api';
+import { isYounger, isPet, lineageOf, type Family } from './family';
 
 export type Positions = Record<string, { x: number; y: number }>;
 export type LayoutMode = 'TB' | 'LR' | 'FREE';
 
-export const CARD_W = 168;
-export const CARD_H = 184;
+export const CARD_W = 160;
+export const CARD_H = 168;
 const GAP = 40;
-const RANK_GAP = 90;
+const RANK_GAP = 104;
 
 /**
  * Couples are laid out as one wide block, so partners always sit side by side on the same
- * generation and their children hang from the middle.
+ * generation. Someone with several partners stands in the middle of them, in the order they
+ * joined, and each partner's children are kept together, eldest first.
  */
 export function autoLayout(family: Family, mode: 'TB' | 'LR'): Positions {
   const block = new Map<string, string[]>();
   const people = family.persons.filter((p) => !isPet(p));
-  for (const p of people) {
+  // Whoever has the most partners goes first, so they end up in the middle.
+  const hubs = people.toSorted((a, b) => family.spouses(b.id).length - family.spouses(a.id).length);
+  for (const p of hubs) {
     if (block.has(p.id)) continue;
-    // Walk the chain of partners so A–B–C keeps B, who is married to both, in the middle.
     const chain = [p.id];
     const seen = new Set(chain);
-    const grow = (from: string, side: 'push' | 'unshift') => {
-      let first = true;
+    const outward = (from: string, side: 'push' | 'unshift') => {
       for (const s of family.spouses(from)) {
         if (seen.has(s.id)) continue;
         seen.add(s.id);
-        const end = first ? side : side === 'push' ? 'unshift' : 'push';
-        chain[end](s.id);
-        first = false;
-        grow(s.id, end);
+        chain[side](s.id);
+        outward(s.id, side);
       }
     };
-    grow(p.id, 'push');
+    const partners = [...new Set(family.spouses(p.id).map((s) => s.id))];
+    for (const id of partners) seen.add(id);
+    const half = Math.floor(partners.length / 2);
+    for (const id of partners.slice(0, half).toReversed()) {
+      chain.unshift(id);
+      outward(id, 'unshift');
+    }
+    for (const id of partners.slice(half)) {
+      chain.push(id);
+      outward(id, 'push');
+    }
     for (const id of chain) block.set(id, chain);
   }
 
@@ -48,12 +58,19 @@ export function autoLayout(family: Family, mode: 'TB' | 'LR'): Positions {
       horizontal ? { width: across, height: length } : { width: length, height: across },
     );
   }
+  // The order edges are added in is also the order the search for few crossings starts from.
+  const rows = childOrder(family, block);
+  for (const { home, children } of rows) for (const c of children) graph.setEdge(home, c);
   for (const r of family.relationships) {
     const a = block.get(r.person_a_id)?.[0];
     const b = block.get(r.person_b_id)?.[0];
     if (lineageOf(r.type) && a && b && a !== b) graph.setEdge(a, b);
   }
-  dagre(graph);
+  // Every pair, not just neighbors: dagre only looks at direct constraints when it merges.
+  const constraints = rows.flatMap(({ children }) =>
+    children.flatMap((left, i) => children.slice(i + 1).map((right) => ({ left, right }))),
+  );
+  dagre(graph, { constraints });
 
   const positions: Positions = {};
   for (const chain of new Set(block.values())) {
@@ -67,6 +84,30 @@ export function autoLayout(family: Family, mode: 'TB' | 'LR'): Positions {
   }
   placeMissing(family, positions);
   return positions;
+}
+
+/** The blocks below each block, from left to right: mother by mother, then by age. */
+function childOrder(family: Family, block: Map<string, string[]>) {
+  const under = new Map<string, Map<string, { at: number; person: Person }>>();
+  const placed = new Set<string>();
+  for (const [id, chain] of block) {
+    const parents = family.parents(id).filter((l) => block.get(l.id)![0] !== chain[0]);
+    // A couple hangs below one family only, or two families could ask for opposite orders.
+    if (parents.length === 0 || placed.has(chain[0])) continue;
+    placed.add(chain[0]);
+    const home = block.get(parents[0].id)!;
+    const spots = parents.filter((l) => home.includes(l.id)).map((l) => home.indexOf(l.id));
+    const at = spots.reduce((sum, n) => sum + n, 0) / spots.length;
+    const group = under.get(home[0]) ?? new Map();
+    group.set(chain[0], { at, person: family.byId.get(id)! });
+    under.set(home[0], group);
+  }
+  return [...under].map(([home, group]) => ({
+    home,
+    children: [...group]
+      .toSorted(([, a], [, b]) => a.at - b.at || (isYounger(a.person, b.person) ? 1 : -1))
+      .map(([id]) => id),
+  }));
 }
 
 const overlaps = (a: { x: number; y: number }, b: { x: number; y: number }) =>
@@ -95,14 +136,114 @@ export function placeMissing(family: Family, positions: Positions): Positions {
   return positions;
 }
 
-const FAMILY_COLORS = ['#7D6B3D', '#4F7A6B', '#A65F46', '#5B6F9A', '#8A5A83', '#6E8B3D'];
+const FAMILY_COLORS = ['#7C9CBF', '#CB9A60', '#BF8396', '#6FA688', '#9686C2', '#B09B4C', '#5FA3AB'];
+const NO_FAMILY = '#A3ABB5';
+
+type Household = {
+  parents: string[];
+  /** The parent with the most families: a husband of several wives, for example. */
+  hub: string;
+  color: string;
+  /** Children of the same parents, and one entry per family of the same hub. */
+  children: string[];
+  families: Household[];
+};
+
+const households = new WeakMap<Family, Map<string, Household>>();
+
+/** Every distinct set of parents. Families that share a parent never share a color. */
+function householdsOf(family: Family): Map<string, Household> {
+  const known = households.get(family);
+  if (known) return known;
+  const all = new Map<string, Household>();
+  for (const p of family.persons) {
+    for (const kind of ['birth', 'adopted', 'step']) {
+      const parents = parentsOf(family, p.id, kind);
+      if (parents.length === 0) continue;
+      const key = `${kind}:${parents.join()}`;
+      const found = all.get(key);
+      if (found) found.children.push(p.id);
+      else all.set(key, { parents, hub: '', color: '', children: [p.id], families: [] });
+    }
+  }
+  const byParent = new Map<string, Household[]>();
+  for (const h of all.values()) {
+    for (const id of h.parents) byParent.set(id, [...(byParent.get(id) ?? []), h]);
+  }
+  const weight = (id: string) => byParent.get(id)!.length + family.spouses(id).length;
+  for (const h of all.values()) {
+    h.hub = h.parents.reduce((best, id) => (weight(id) > weight(best) ? id : best));
+    h.families = byParent.get(h.hub)!;
+  }
+  const paint = (h: Household, above: Set<Household>): string => {
+    if (h.color || above.has(h)) return h.color;
+    // A family doesn't get the color its own parent was born into.
+    const born = all.get(`birth:${parentsOf(family, h.hub, 'birth').join()}`);
+    const taken = born && paint(born, new Set([...above, h]));
+    const colors = FAMILY_COLORS.filter((c) => c !== taken);
+    let hash = 0;
+    for (const c of h.hub) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+    h.color = colors[(hash + h.families.indexOf(h)) % colors.length];
+    return h.color;
+  };
+  for (const h of all.values()) paint(h, new Set());
+  households.set(family, all);
+  return all;
+}
+
+const parentsOf = (family: Family, id: string, kind: string) =>
+  family
+    .parents(id)
+    .filter((l) => lineageOf(l.rel.type) === kind)
+    .map((l) => l.id)
+    .toSorted();
+
+/** The color a person shares with their brothers and sisters, and with the line above them. */
+export function familyColor(family: Family, id: string): string {
+  const all = householdsOf(family);
+  for (const kind of ['birth', 'adopted', 'step']) {
+    const h = all.get(`${kind}:${parentsOf(family, id, kind).join()}`);
+    if (h) return h.color;
+  }
+  return NO_FAMILY;
+}
 
 export type EdgeShape = {
   path: string;
   color: string;
   dash?: string;
   heart?: { x: number; y: number };
+  /** Where the line that brothers and sisters share runs. */
+  bar?: number;
 };
+
+type Point = [number, number];
+
+/** A line through the points, with its corners rounded off. */
+function rounded(points: Point[]): string {
+  const [start, ...rest] = points.filter(
+    (p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1],
+  );
+  let from = start;
+  let path = `M ${start.join(' ')}`;
+  rest.forEach((corner, i) => {
+    const to = rest[i + 1];
+    if (!to) {
+      path += ` L ${corner.join(' ')}`;
+      return;
+    }
+    const before = Math.hypot(corner[0] - from[0], corner[1] - from[1]);
+    const after = Math.hypot(to[0] - corner[0], to[1] - corner[1]);
+    const r = Math.min(12, before / 2, after / 2);
+    const toward = (p: Point, distance: number): Point => [
+      corner[0] + ((p[0] - corner[0]) * r) / distance,
+      corner[1] + ((p[1] - corner[1]) * r) / distance,
+    ];
+    path += ` L ${toward(from, before).join(' ')} Q ${corner.join(' ')} ${toward(to, after).join(' ')}`;
+    from = corner;
+  });
+  return path;
+}
 
 /** The line for one relationship. Shared by the canvas and everything that is exported. */
 export function edgeShape(
@@ -112,82 +253,153 @@ export function edgeShape(
   horizontal: boolean,
 ): EdgeShape | null {
   const rel = family.relationshipById.get(relationshipId);
-  const a = rel && positions[rel.person_a_id];
-  const b = rel && positions[rel.person_b_id];
-  if (!rel || !a || !b) return null;
-  const center = (p: { x: number; y: number }) => ({ x: p.x + CARD_W / 2, y: p.y + CARD_H / 2 });
-  const [ca, cb] = [center(a), center(b)];
+  if (!rel || !positions[rel.person_a_id] || !positions[rel.person_b_id]) return null;
+
+  // Everything is worked out along the direction the tree grows in ("deep"), and across it.
+  const [deepSize, wideSize] = horizontal ? [CARD_W, CARD_H] : [CARD_H, CARD_W];
+  const spot = (id: string) => {
+    const p = positions[id];
+    const [wide, deep] = horizontal ? [p.y, p.x] : [p.x, p.y];
+    return { wide: wide + wideSize / 2, deep };
+  };
+  const point = (wide: number, deep: number): Point => (horizontal ? [deep, wide] : [wide, deep]);
+  const a = spot(rel.person_a_id);
+  const b = spot(rel.person_b_id);
 
   const kind = lineageOf(rel.type);
   if (!kind) {
     const spouse = rel.type === 'spouse';
-    const status = rel.metadata?.status;
+    const color = spouse ? '#C98A9B' : '#8FA79B';
+    const dash = !spouse ? '3 5' : rel.metadata?.status === 'divorced' ? '6 5' : undefined;
+    const at = (wide: number, deep: number) => {
+      const [x, y] = point(wide, deep);
+      return spouse ? { x, y } : undefined;
+    };
+    const [left, right] = a.wide <= b.wide ? [a, b] : [b, a];
+    const level = Math.abs(a.deep - b.deep) < 20;
+    // Other partners standing in between: go over their heads instead of behind them.
+    const between = [...family.spouses(rel.person_a_id), ...family.spouses(rel.person_b_id)].filter(
+      ({ id }) => {
+        if (!positions[id]) return false;
+        const p = spot(id);
+        return p.wide > left.wide + 1 && p.wide < right.wide - 1 && Math.abs(p.deep - a.deep) < 20;
+      },
+    );
+    if (level && between.length > 0) {
+      const steps = new Set(between.map((l) => l.id)).size;
+      const top = Math.min(a.deep, b.deep) - Math.min(12 + steps * 7, 28);
+      const hub =
+        family.spouses(rel.person_a_id).length >= family.spouses(rel.person_b_id).length ? a : b;
+      const far = hub === a ? b : a;
+      const way = far.wide > hub.wide ? 1 : -1;
+      const from = hub.wide + way * Math.max(20, 56 - steps * 10);
+      const to = far.wide - way * 40;
+      return {
+        path: rounded([
+          point(from, hub.deep),
+          point(from, top),
+          point(to, top),
+          point(to, far.deep),
+        ]),
+        color,
+        dash,
+        heart: at(far.wide - (way * (wideSize + GAP)) / 2, top),
+      };
+    }
+    const middle = deepSize / 2;
+    const gap = right.wide - left.wide - wideSize;
+    if (gap > 0) {
+      // From the side of one card to the side of the other.
+      const [w1, d1] = [left.wide + wideSize / 2, left.deep + middle];
+      const [w2, d2] = [right.wide - wideSize / 2, right.deep + middle];
+      const bend = Math.min(gap / 2, 120);
+      return {
+        path: `M ${point(w1, d1).join(' ')} C ${point(w1 + bend, d1).join(' ')} ${point(w2 - bend, d2).join(' ')} ${point(w2, d2).join(' ')}`,
+        color,
+        dash,
+        heart: at((w1 + w2) / 2, (d1 + d2) / 2),
+      };
+    }
+    const [upper, lower] = a.deep <= b.deep ? [a, b] : [b, a];
+    const start = Math.min(upper.deep + deepSize, lower.deep);
+    const mid = (start + lower.deep) / 2;
     return {
-      path: `M ${ca.x} ${ca.y} L ${cb.x} ${cb.y}`,
-      color: spouse ? '#B4553F' : '#4F7A6B',
-      dash: !spouse ? '3 5' : status === 'divorced' ? '6 5' : undefined,
-      heart: spouse ? { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 } : undefined,
+      path: `M ${point(upper.wide, start).join(' ')} C ${point(upper.wide, mid).join(' ')} ${point(lower.wide, mid).join(' ')} ${point(lower.wide, lower.deep).join(' ')}`,
+      color,
+      dash,
+      heart: at((upper.wide + lower.wide) / 2, mid),
     };
   }
 
-  const parents = family
-    .parents(rel.person_b_id)
-    .filter((l) => lineageOf(l.rel.type) === kind)
-    .map((l) => l.id)
-    .toSorted();
-  let hash = 0;
-  for (const c of parents.join()) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-  const color =
-    kind === 'adopted' ? '#2563EB' : kind === 'step' ? '#9333EA' : FAMILY_COLORS[hash % 6];
+  const parents = parentsOf(family, rel.person_b_id, kind).filter((id) => positions[id]);
+  const home = householdsOf(family).get(
+    `${kind}:${parentsOf(family, rel.person_b_id, kind).join()}`,
+  )!;
+  const { color } = home;
   const dash = kind === 'adopted' ? '7 4' : kind === 'step' ? '3 4' : undefined;
 
-  // Partners standing next to each other share one line from the middle of the couple.
   const other = parents.find((id) => id !== rel.person_a_id);
   const partner =
-    other && family.spouses(rel.person_a_id).some((s) => s.id === other) ? positions[other] : null;
-  const adjacent =
+    other && family.spouses(rel.person_a_id).some((s) => s.id === other) ? spot(other) : null;
+  const beside =
     partner &&
-    (horizontal
-      ? Math.abs(partner.x - a.x) < 20 && Math.abs(partner.y - a.y) < CARD_H + GAP * 2
-      : Math.abs(partner.y - a.y) < 20 && Math.abs(partner.x - a.x) < CARD_W + GAP * 2);
+    Math.abs(partner.deep - a.deep) < 20 &&
+    Math.abs(partner.wide - a.wide) < wideSize + GAP * 2;
+  const crowded = family.spouses(home.hub).length > 2;
 
-  // Everything below is worked out along the direction the tree grows in: down, or across.
-  const size = horizontal ? CARD_W : CARD_H;
-  const along = (p: { x: number; y: number }) => (horizontal ? p.x : p.y);
-  const parentStarts = parents.flatMap((id) => (positions[id] ? [along(positions[id])] : []));
-  const nearestParent = (forward: boolean) =>
-    forward ? Math.max(...parentStarts) + size : Math.min(...parentStarts);
-  const isForward = (child: number) =>
-    child >= parentStarts.reduce((sum, n) => sum + n, 0) / parentStarts.length;
-  const forward = isForward(along(b));
+  const starts = parents.map((id) => spot(id).deep);
+  const average = starts.reduce((sum, n) => sum + n, 0) / starts.length;
+  const isForward = (child: number) => child >= average;
+  const forward = isForward(b.deep);
+  const edge = (child: number) => (forward ? child : child + deepSize);
+  const nearestParent = forward ? Math.max(...starts) + deepSize : Math.min(...starts);
 
   // All children of the same parents hang from one bar, set by whichever child is nearest.
-  const key = parents.join();
-  const edge = (child: number) => (forward ? child : child + size);
-  const childEdges = family.children(rel.person_a_id).flatMap((l) => {
-    const at = positions[l.id];
-    if (!at || lineageOf(l.rel.type) !== kind || isForward(along(at)) !== forward) return [];
-    const same = family.parents(l.id).filter((o) => lineageOf(o.rel.type) === kind);
-    return same
-      .map((o) => o.id)
-      .toSorted()
-      .join() === key
-      ? [edge(along(at))]
-      : [];
+  const childEdges = home.children.flatMap((id) => {
+    if (!positions[id]) return [];
+    const { deep } = spot(id);
+    return isForward(deep) === forward ? [edge(deep)] : [];
   });
   const nearestChild = forward ? Math.min(...childEdges) : Math.max(...childEdges);
-  // Families on the same row bend at slightly different heights so their lines stay apart.
-  const bend = RANK_GAP / 2 + ((hash % 5) - 2) * 6;
-  const room = Math.abs(nearestChild - nearestParent(forward));
-  const offset = Math.min(bend, room / 2);
+
+  // Each family of the same person gets its own height. Of the bars that lead the same way, the
+  // one that starts furthest along runs highest, so none crosses the line the next drops from.
+  // Bars that lead both ways run lowest.
+  const families = home.families.filter((h) => h.parents.some((id) => positions[id]));
+  const reach = (h: Household) => {
+    const start = h.parents.find((id) => id !== h.hub && positions[id]) ?? h.hub;
+    if (!positions[start]) return 0;
+    const { wide } = spot(start);
+    const children = h.children.filter((id) => positions[id]).map((id) => spot(id).wide);
+    if (children.every((c) => c <= wide)) return positions[h.hub] ? spot(h.hub).wide - wide : 0;
+    if (children.every((c) => c >= wide)) return positions[h.hub] ? wide - spot(h.hub).wide : 0;
+    return -1e9;
+  };
+  const lane = families.toSorted((x, y) => reach(x) - reach(y)).indexOf(home);
+  const step = Math.min(14, 42 / Math.max(1, families.length - 1));
+  const bend = families.length > 1 ? 38 + lane * step : RANK_GAP / 2;
+  const room = Math.abs(nearestChild - nearestParent);
+  const offset = Math.min(bend, families.length > 1 && room > 40 ? room - 16 : room / 2);
   const bar = forward ? nearestChild - offset : nearestChild + offset;
 
-  const leave = forward ? along(a) + size : along(a);
-  const end = edge(along(b));
-  if (horizontal) {
-    const start = adjacent ? { x: ca.x, y: (ca.y + center(partner).y) / 2 } : { x: leave, y: ca.y };
-    return { path: `M ${start.x} ${start.y} H ${bar} V ${cb.y} H ${end}`, color, dash };
+  let from: Point = [a.wide, forward ? a.deep + deepSize : a.deep];
+  if (partner && beside && !crowded) {
+    // Partners standing next to each other share one line from the middle of the couple.
+    from = [(a.wide + partner.wide) / 2, (a.deep + partner.deep + deepSize) / 2];
+  } else if (partner && (crowded || !beside)) {
+    // With several partners, children hang below the one who is not shared.
+    const mate = home.hub === rel.person_a_id ? partner : a;
+    from = [mate.wide, forward ? mate.deep + deepSize : mate.deep];
   }
-  const start = adjacent ? { x: (ca.x + center(partner).x) / 2, y: ca.y } : { x: ca.x, y: leave };
-  return { path: `M ${start.x} ${start.y} V ${bar} H ${cb.x} V ${end}`, color, dash };
+  return {
+    path: rounded([
+      point(...from),
+      point(from[0], bar),
+      point(b.wide, bar),
+      point(b.wide, edge(b.deep)),
+    ]),
+    color,
+    dash,
+    bar,
+  };
 }

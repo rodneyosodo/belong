@@ -12,10 +12,29 @@ import { useEffect, useId, useState } from 'react';
 import { mediaUrl, type Person } from '@/lib/api';
 import { formatDate, normalizeDate, parseDate } from '@/lib/dates';
 import { initialsOf, isPet, nameOf } from '@/lib/family';
-import { accentOf } from '@/lib/scene';
+import { accentOf, FIGURE } from '@/lib/scene';
 
 export const inputClass =
   'h-9 pointer-coarse:h-11 w-full rounded-lg border border-[#D6D0BE] bg-white px-3 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782] focus-visible:border-[#7D6B3D] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/25 disabled:bg-transparent disabled:opacity-80';
+
+/** The clans already on the tree, offered while typing one. Rendered once by the tree page. */
+export const CLANS_LIST = 'clans';
+
+/** A toolbar floating over the canvas. */
+export const BAR =
+  'flex max-w-[calc(100vw-1.5rem)] items-center rounded-2xl border border-[#E3DED0] bg-white/95 p-1 shadow-[0_1px_2px_rgba(45,41,38,.06),0_6px_20px_rgba(45,41,38,.08)]';
+
+/** Room the details take on the right of the canvas. */
+export const PANEL_WIDTH = 372;
+
+/** Details and chat float over the canvas, and stand beside every other view. */
+export const panelClass = (floating: boolean) =>
+  cn(
+    'bg-[#FDFCF9] md:w-[360px] md:shrink-0',
+    floating
+      ? 'md:absolute md:inset-x-auto md:top-[72px] md:right-3 md:bottom-3 md:h-auto md:rounded-2xl md:border md:border-[#E3DED0] md:shadow-[0_8px_32px_rgba(45,41,38,.12)]'
+      : 'md:static md:h-auto md:rounded-none md:border-t-0 md:border-l md:border-[#E3DED0] md:shadow-none',
+  );
 
 export function PrimaryButton({ className, ...props }: React.ComponentProps<'button'>) {
   return (
@@ -128,6 +147,7 @@ export function CommitInput({
   id?: string;
   placeholder?: string;
   disabled?: boolean;
+  list?: string;
   'aria-label'?: string;
 }) {
   const [draft, setDraft] = useState(value);
@@ -200,8 +220,17 @@ export function DateInput({
   );
 }
 
-export function Portrait({ person, className }: { person: Person; className?: string }) {
-  const accent = accentOf(person.gender);
+/** A photo, or initials. With a color, a plain figure in it takes the place of the initials. */
+export function Portrait({
+  person,
+  className,
+  color,
+}: {
+  person: Person;
+  className?: string;
+  color?: string;
+}) {
+  const accent = color ?? accentOf(person.gender);
   if (person.avatar_url) {
     return (
       <img
@@ -217,12 +246,24 @@ export function Portrait({ person, className }: { person: Person; className?: st
     <span
       aria-hidden
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-full border font-semibold',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-semibold',
         className,
       )}
-      style={{ background: `${accent}22`, color: accent, borderColor: `${accent}88` }}
+      style={
+        color
+          ? { background: '#FCFBF8', color, borderColor: '#E3DED0' }
+          : { background: `${accent}22`, color: accent, borderColor: `${accent}88` }
+      }
     >
-      {isPet(person) ? '🐾' : initialsOf(person)}
+      {isPet(person) ? (
+        <span className={color && 'text-2xl'}>🐾</span>
+      ) : color ? (
+        <svg viewBox="0 0 64 64" fill="currentColor" className="size-full">
+          <path d={FIGURE} />
+        </svg>
+      ) : (
+        initialsOf(person)
+      )}
     </span>
   );
 }

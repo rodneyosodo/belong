@@ -1,25 +1,22 @@
 import { useState } from 'react';
 
-import { useTree, type NewRelation } from '@/hooks/use-tree';
+import { useTree } from '@/hooks/use-tree';
 import type { Person } from '@/lib/api';
 import { lifespan } from '@/lib/dates';
 import { nameOf } from '@/lib/family';
+import { likelyClan, relationsFor, type RelativeKind } from '@/lib/relate';
 
 import type { Side } from './person-card';
-import { DateInput, Field, inputClass, Modal, PrimaryButton, Segments, SoftButton } from './ui';
-
-export type RelativeKind =
-  | 'child'
-  | 'adopted'
-  | 'step-child'
-  | 'parent'
-  | 'adopted-parent'
-  | 'step-parent'
-  | 'spouse'
-  | 'sibling'
-  | 'half-sibling'
-  | 'pet'
-  | 'none';
+import {
+  CLANS_LIST,
+  DateInput,
+  Field,
+  inputClass,
+  Modal,
+  PrimaryButton,
+  Segments,
+  SoftButton,
+} from './ui';
 
 const KINDS: Record<Side, { value: RelativeKind; label: string }[]> = {
   parent: [
@@ -69,12 +66,16 @@ export function RelativeDialog({
   const [last, setLast] = useState(
     person && kind !== 'spouse' && side !== 'partner' ? person.last_name : '',
   );
+  const [middle, setMiddle] = useState('');
   const [gender, setGender] = useState('');
   const [born, setBorn] = useState('');
   const [died, setDied] = useState('');
   const [species, setSpecies] = useState('Dog');
   const [otherParent, setOtherParent] = useState(partners.length === 1 ? partners[0].id : '');
   const [sharedParent, setSharedParent] = useState(parents[0]?.id ?? '');
+  // Follows the family until someone types another.
+  const [typedClan, setClan] = useState<string | null>(null);
+  const clan = typedClan ?? (person ? likelyClan(family, person, kind, otherParent) : '');
   const [existing, setExisting] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -82,26 +83,8 @@ export function RelativeDialog({
   const isSibling = kind === 'sibling' || kind === 'half-sibling';
   const linkable = kind !== 'none' && kind !== 'pet';
 
-  const relate = (id: string): NewRelation[] => {
-    if (!person || kind === 'pet' || kind === 'none') return [];
-    const parentOf = (a: string, b: string, type: string) => ({
-      person_a_id: a,
-      person_b_id: b,
-      type,
-    });
-    if (isChild) {
-      return [person.id, otherParent].filter(Boolean).map((p) => parentOf(p, id, kind));
-    }
-    if (kind === 'step-child') return [parentOf(person.id, id, kind)];
-    if (side === 'parent') return [parentOf(id, person.id, kind)];
-    if (kind === 'spouse') return [parentOf(person.id, id, 'spouse')];
-    // Siblings share parents. Without any on the tree, record the sibling link itself.
-    const birth = parents.filter((l) => l.rel.type === 'parent' || l.rel.type === 'child');
-    const shared = kind === 'sibling' ? birth : birth.filter((l) => l.id === sharedParent);
-    return shared.length > 0
-      ? shared.map((l) => parentOf(l.id, id, 'child'))
-      : [parentOf(person.id, id, kind)];
-  };
+  const relate = (id: string) =>
+    person ? relationsFor(family, person, kind, id, { otherParent, sharedParent }) : [];
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,7 +99,13 @@ export function RelativeDialog({
           gender,
           date_of_birth: born,
           date_of_death: died,
-          metadata: kind === 'pet' ? { species, owner_id: person!.id } : {},
+          metadata:
+            kind === 'pet'
+              ? { species, owner_id: person!.id }
+              : {
+                  ...(middle.trim() && { middle_name: middle.trim() }),
+                  ...(clan.trim() && { clan: clan.trim() }),
+                },
         },
         relate,
       );
@@ -193,6 +182,31 @@ export function RelativeDialog({
                 </Field>
               )}
             </div>
+            {kind !== 'pet' && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Other names">
+                  {(id) => (
+                    <input
+                      id={id}
+                      value={middle}
+                      onChange={(e) => setMiddle(e.target.value)}
+                      className={inputClass}
+                    />
+                  )}
+                </Field>
+                <Field label="Clan">
+                  {(id) => (
+                    <input
+                      id={id}
+                      list={CLANS_LIST}
+                      value={clan}
+                      onChange={(e) => setClan(e.target.value)}
+                      className={inputClass}
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
             {kind !== 'pet' && (
               <Segments label="Gender" value={gender} options={GENDERS} onChange={setGender} />
             )}

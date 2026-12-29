@@ -2,7 +2,7 @@ import { Elysia } from 'elysia';
 import type { PoolClient } from 'pg';
 
 import { HttpError, isUuid, patch, requirePeople, requireTree } from '../lib/access';
-import { pool, transaction } from '../lib/db';
+import { personName, pool, transaction } from '../lib/db';
 import { diffPerson, recordHistory, type Changes } from '../lib/history';
 import { BIRTH_TYPES, isAncestor, PERSON_COLUMNS } from './persons';
 
@@ -272,7 +272,7 @@ export const mergeRoutes = new Elysia({ prefix: '/api/trees/:id' })
     if (!isUuid(personId)) throw new HttpError(404, 'Person not found');
     const { rows } = await pool.query(
       `SELECT h.id, h.action, h.changes, h.created_at, h.created_by AS user_id, u.name AS author,
-              trim(o.first_name || ' ' || o.last_name) AS other_name,
+              ${personName('o')} AS other_name,
               CASE WHEN m.undone_at IS NULL THEN m.id END AS merge_id
        FROM person_history h
        LEFT JOIN "user" u ON u.id = h.created_by

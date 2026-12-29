@@ -336,7 +336,11 @@ async function importPeople(treeId: string, userId: string, body: ImportBody) {
         row.id,
       ]);
       const current = found[0];
-      const columns = FILLABLE.filter((c) => !current[c] && row[c]);
+      // Files keep all given names together, so other names already here are part of theirs.
+      const named = !!current.metadata.middle_name;
+      const columns = FILLABLE.filter(
+        (c) => !current[c] && row[c] && !(c === 'first_name' && named),
+      );
       const keys = Object.keys(row.metadata).filter((k) => !current.metadata[k] && row.metadata[k]);
       const deceased = row.is_deceased && !current.is_deceased;
       if (columns.length + keys.length === 0 && !deceased) continue;

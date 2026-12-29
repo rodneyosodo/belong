@@ -9,7 +9,7 @@ import { buildScene, download, loadImages, paint, sceneToSvg } from '@/lib/scene
 
 import { Field, IconButton, inputClass, PrimaryButton, Segments, SoftButton } from './ui';
 
-const TOGGLES = ['title', 'photos', 'dates', 'ages', 'notes', 'pets'] as const;
+const TOGGLES = ['title', 'photos', 'dates', 'ages', 'clans', 'notes', 'pets'] as const;
 
 export function PrintStudio({ onClose }: { onClose: () => void }) {
   const { family, positions, mode, data } = useTree();
@@ -27,6 +27,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
     photos: true,
     dates: true,
     ages: false,
+    clans: true,
     notes: false,
     pets: true,
   });
