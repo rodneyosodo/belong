@@ -316,13 +316,18 @@ export function edgeShape(
     const [high, low] = a.deep <= b.deep ? [a, b] : [b, a];
     const lowId = low === a ? rel.person_a_id : rel.person_b_id;
     const drop = low.deep - high.deep - middle;
-    // Well below their partner, with no parents whose line comes in there: hang from the side.
-    if (gap > 0 && drop > deepSize * 0.75 && !family.parents(lowId).some((l) => positions[l.id])) {
-      const side = high.wide + (low.wide > high.wide ? wideSize : -wideSize) / 2;
-      const across = low.wide - side;
+    // Well below their partner: hang from the side of one card onto the top of the other.
+    if (gap > 0 && drop > deepSize * 0.75) {
+      const way = low.wide > high.wide ? 1 : -1;
+      const side = high.wide + (way * wideSize) / 2;
+      // The line from their parents comes in at the middle, so this one keeps to its own side.
+      const end = family.parents(lowId).some((l) => positions[l.id])
+        ? low.wide - way * 56
+        : low.wide;
+      const across = end - side;
       const start = high.deep + middle;
       return {
-        path: `M ${point(side, start).join(' ')} C ${point(side + across * 0.7, start).join(' ')} ${point(low.wide, low.deep - drop * 0.7).join(' ')} ${point(low.wide, low.deep).join(' ')}`,
+        path: `M ${point(side, start).join(' ')} C ${point(side + across * 0.7, start).join(' ')} ${point(end, low.deep - drop * 0.7).join(' ')} ${point(end, low.deep).join(' ')}`,
         color,
         dash,
         // The middle of the curve.

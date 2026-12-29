@@ -1,5 +1,5 @@
 import { mediaUrl } from './api';
-import { ageOf, isDeceased, lifespan } from './dates';
+import { ageOf, lifespan } from './dates';
 import { isPet, nameOf, type Family } from './family';
 import { BAND_H, CARD_H, CARD_W, edgeShape, familyColor, nameSize, type Positions } from './layout';
 
@@ -126,6 +126,13 @@ export function buildScene(
       );
     }
 
+    const age = o.ages && ageOf(p);
+    if (age) {
+      parts.push(
+        `<text x="11" y="19" font-size="11" font-weight="500" fill="#5E5954">${age.years}</text>`,
+      );
+    }
+
     type Row = { size: number; weight: number; fill: string; text: string; height: number };
     const size = nameSize(nameOf(p));
     const rows: Row[] = wrap(nameOf(p), size, 600, CARD_W - 20, 2).map((l) => ({
@@ -135,13 +142,8 @@ export function buildScene(
       text: l,
       height: size * 1.2,
     }));
-    const life = [
-      o.dates && lifespan(p),
-      o.ages && ageOf(p) && `${isDeceased(p) ? 'lived ' : ''}${ageOf(p)!.years} yrs`,
-    ].filter(Boolean);
-    if (life.length) {
-      rows.push({ size: 12, weight: 400, fill: '#5E5954', text: life.join(' · '), height: 16 });
-    }
+    const life = o.dates && lifespan(p);
+    if (life) rows.push({ size: 12, weight: 400, fill: '#5E5954', text: life, height: 16 });
     const clan = String(p.metadata?.clan ?? '').trim();
     if (o.clans && clan) {
       const [short] = wrap(clan, 10, 500, CARD_W - 20, 1);

@@ -329,6 +329,22 @@ describe('a home with several wives', () => {
     expect(line(400).path).toEndWith(`${400 + CARD_W / 2} 400`);
     expect(line(100).path).toEndWith(`400 ${100 + CARD_H / 2}`);
   });
+
+  test('it keeps clear of the line from the parents of the wife', () => {
+    const born = new Family(
+      ['a', 'b', 'mum'].map((id) => person(id)),
+      [rel('a', 'spouse', 'b'), rel('mum', 'child', 'b')],
+    );
+    const line = (x: number) =>
+      edgeShape(
+        born,
+        { a: { x: 0, y: 0 }, b: { x, y: 400 }, mum: { x, y: 100 } },
+        'a-spouse-b',
+        false,
+      )!;
+    expect(line(400).path).toEndWith(`${400 + CARD_W / 2 - 56} 400`);
+    expect(line(-400).path).toEndWith(`${-400 + CARD_W / 2 + 56} 400`);
+  });
 });
 
 describe('names, clans and new relatives', () => {
@@ -707,6 +723,22 @@ describe('print', () => {
     expect(draw()).not.toContain('Secret');
     expect(draw({ notes: true })).toContain('Secret');
     expect(draw()).toContain('#C4748A');
+    // Ages read the same as on the canvas: a number, for the living and the dead.
+    const aged = buildScene(
+      new Family(
+        [
+          person('dead', { date_of_birth: '1931', date_of_death: '2014', is_deceased: true }),
+          person('alive', { date_of_birth: '1950' }),
+        ],
+        [],
+      ),
+      { dead: { x: 0, y: 0 }, alive: { x: 300, y: 0 } },
+      new Map(),
+      { ...o, ages: true, hidden: new Set<string>() },
+    ).body;
+    expect(aged).toContain('>83</text>');
+    expect(aged).toContain(`>${ageOf(person('alive', { date_of_birth: '1950' }))!.years}</text>`);
+    expect(aged).not.toMatch(/lived|yrs/);
     // A long title is set smaller and cut, so it stays on the page.
     expect(draw({ title: 'Were' })).toContain('font-size="34"');
     const long = draw({ title: 'Wolfeschlegelstein '.repeat(12) });
