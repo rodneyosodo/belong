@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import type { Person, Relationship } from '../src/lib/api';
 import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/dates';
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
-import { Family, initialsOf, nameOf, splitName } from '../src/lib/family';
+import { Family, initialsOf, isYounger, nameOf, splitName } from '../src/lib/family';
 import { findMatch, fromGedcomDate, parseGedcom, toGedcom, toGedcomDate } from '../src/lib/gedcom';
-import { autoLayout, CARD_H, CARD_W, edgeShape, placeMissing } from '../src/lib/layout';
+import { autoLayout, CARD_H, CARD_W, edgeShape, familyColor, placeMissing } from '../src/lib/layout';
 import { paginate, type PrintSetup } from '../src/lib/print';
 import { likelyClan, relationsFor } from '../src/lib/relate';
 import { buildScene } from '../src/lib/scene';
@@ -327,6 +327,7 @@ describe('names, clans and new relatives', () => {
     expect(nameOf(barack)).toBe('Barack Hussein Onyango Obama');
     expect(initialsOf(barack)).toBe('BO');
     expect(nameOf(person('x', { first_name: '' }))).toBe('Unnamed');
+    expect(initialsOf(person('x', { first_name: '', last_name: 'Obama' }))).toBe('O');
     expect(splitName('Barack Hussein Onyango Obama')).toEqual({
       first_name: 'Barack',
       last_name: 'Obama',
@@ -340,6 +341,27 @@ describe('names, clans and new relatives', () => {
     expect(nameOf(back)).toBe('Barack Hussein Onyango Obama');
     expect(back.metadata.clan).toBe('Jok’Obama');
     expect(findMatch(back, [barack])).toBe(barack);
+  });
+
+  test('a year alone comes after every date in the year before', () => {
+    const born = (date_of_birth: string) => person(date_of_birth, { date_of_birth });
+    expect(isYounger(born('1951'), born('1950-12-01'))).toBe(true);
+    expect(isYounger(born('1950-12-01'), born('1951'))).toBe(false);
+    expect(isYounger(born('1950-02-28'), born('1950-02-03'))).toBe(true);
+  });
+
+  test('an adopted child’s card matches the line above it, and a blank clan still prints', () => {
+    const f = new Family(
+      [person('p'), person('c', { metadata: { clan: '   ' } })],
+      [rel('p', 'adopted', 'c')],
+    );
+    const pos = autoLayout(f, 'TB');
+    const line = edgeShape(f, pos, 'p-adopted-c', false)!;
+    expect(line.color).toBe(familyColor(f, 'c'));
+    expect(line.dash).toBeDefined();
+    const show = { photos: true, dates: true, ages: true, clans: true, notes: true, pets: true };
+    const o = { ...show, horizontal: false, hidden: new Set<string>() };
+    expect(() => buildScene(f, pos, new Map(), o)).not.toThrow();
   });
 
   test('a child follows the father’s clan, a sibling shares the parents', () => {

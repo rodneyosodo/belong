@@ -94,6 +94,7 @@ function TreePage() {
   const [line, setLine] = useState<{ id: string; at: Point } | null>(null);
   const closeLine = useCallback(() => setLine(null), []);
   const [naming, setNaming] = useState<string | null>(null);
+  const stopNaming = useCallback(() => setNaming(null), []);
   const [photo, setPhoto] = useState<{ person: Person; file: File } | null>(null);
   const closePhoto = useCallback(() => setPhoto(null), []);
   const [chat, setChat] = useState(false);
@@ -140,7 +141,8 @@ function TreePage() {
   const addChild = useCallback(
     (person: Person, at: Point) => {
       const partners = family.spouses(person.id);
-      if (partners.length < 2) return void quickAdd(person, 'child', partners[0]?.id);
+      // Even one partner is not always the other parent.
+      if (partners.length === 0) return void quickAdd(person, 'child');
       setMenu({
         title: `Child of ${nameOf(person)} and…`,
         at,
@@ -201,7 +203,14 @@ function TreePage() {
         title: nameOf(person),
         at,
         items: [
-          { label: 'Rename', onPick: () => setNaming(person.id) },
+          {
+            label: 'Rename',
+            onPick: () => {
+              // On a phone the name is typed in the details, which show whoever is selected.
+              select(person.id);
+              setNaming(person.id);
+            },
+          },
           ...(isPet(person)
             ? []
             : [
@@ -221,7 +230,7 @@ function TreePage() {
           { label: 'Remove from tree', danger: true, onPick: () => void remove(person) },
         ],
       }),
-    [addParent, addChild, quickAdd, remove],
+    [addParent, addChild, quickAdd, remove, select],
   );
   const closePrint = useCallback(() => setPrinting(false), []);
 
@@ -248,7 +257,10 @@ function TreePage() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select, [role=dialog], [role=menu]'))
         return;
-      const person = selected && view === 'tree' && family.byId.get(selected);
+      // Only for keys pressed on the canvas, not in a menu or panel that happens to be open.
+      const target = e.target as HTMLElement;
+      const onCanvas = target === document.body || target.closest('.react-flow');
+      const person = selected && view === 'tree' && onCanvas && family.byId.get(selected);
       if (person && !document.querySelector('[role=dialog], [role=menu]')) {
         if (e.key === 'F2') {
           e.preventDefault();
@@ -304,7 +316,7 @@ function TreePage() {
   const relationship = line && family.relationshipById.get(line.id);
   // The canvas fills the page and everything else floats on it.
   const canvas = view === 'tree' && !empty;
-  const clans = [...new Set(family.persons.map((p) => String(p.metadata.clan ?? '')))]
+  const clans = [...new Set(family.persons.map((p) => String(p.metadata.clan ?? '').trim()))]
     .filter(Boolean)
     .toSorted();
   return (
@@ -453,6 +465,7 @@ function TreePage() {
             onPhoto={(file) => setPhoto({ person, file })}
             floating={canvas}
             focusName={isPhone() && naming === person.id}
+            onNameFocused={stopNaming}
           />
         )}
         {chat && (

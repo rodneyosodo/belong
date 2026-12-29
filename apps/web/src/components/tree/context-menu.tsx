@@ -97,7 +97,7 @@ const PARTNER_KINDS = [
   { value: 'partner', label: 'Partners' },
   { value: 'divorced', label: 'Divorced' },
 ];
-const PARENT_KINDS = [
+export const PARENT_KINDS = [
   { value: 'child', label: 'By birth' },
   { value: 'adopted', label: 'Adopted' },
   { value: 'step-parent', label: 'Step' },
@@ -106,6 +106,10 @@ const SIBLING_KINDS = [
   { value: 'sibling', label: 'Sibling' },
   { value: 'half-sibling', label: 'Half-sibling' },
 ];
+
+/** The option a parent's connection stands for; several stored types mean the same. */
+export const parentKind = (type: string) =>
+  ({ birth: 'child', adopted: 'adopted', step: 'step-parent' })[lineageOf(type)];
 
 /** What a line between two people means, changed right where it is. */
 export function LineMenu({
@@ -128,6 +132,7 @@ export function LineMenu({
   const a = nameOf(family.byId.get(rel.person_a_id)!);
   const b = nameOf(family.byId.get(rel.person_b_id)!);
   const lineage = lineageOf(rel.type);
+  const kind = lineage ? parentKind(rel.type) : rel.type;
   const title = lineage ? `${a}, parent of ${b}` : `${a} and ${b}`;
   return (
     <Popup role="dialog" label={title} at={at} onClose={onClose} className="w-72 p-3">
@@ -142,13 +147,9 @@ export function LineMenu({
       ) : (
         <Segments
           label="Kind"
-          value={
-            lineage
-              ? { birth: 'child', adopted: 'adopted', step: 'step-parent' }[lineage]
-              : rel.type
-          }
+          value={kind}
           options={lineage ? PARENT_KINDS : SIBLING_KINDS}
-          onChange={onKind}
+          onChange={(type) => (type === kind ? onClose() : onKind(type))}
         />
       )}
       <button

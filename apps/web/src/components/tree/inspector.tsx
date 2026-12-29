@@ -9,7 +9,7 @@ import {
   UnlinkIcon,
   XIcon,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { errorText, useTree } from '@/hooks/use-tree';
@@ -18,6 +18,7 @@ import { ageOf, formatDate, isDeceased, lifespan } from '@/lib/dates';
 import { completeness, isPet, lineageOf, nameOf, type Link } from '@/lib/family';
 import { MAIN_DETAILS, MORE_DETAILS } from '@/lib/fields';
 
+import { PARENT_KINDS, parentKind } from './context-menu';
 import { History } from './history';
 import { AttachButton, MediaTile, MemoryDialog, timeline, TimelineEntry } from './memories';
 import type { Side } from './person-card';
@@ -45,6 +46,7 @@ export function Inspector({
   onPhoto,
   floating,
   focusName,
+  onNameFocused,
 }: {
   person: Person;
   onClose: () => void;
@@ -56,12 +58,21 @@ export function Inspector({
   floating: boolean;
   /** Someone just added on a phone, where the card is too small to type on. */
   focusName: boolean;
+  onNameFocused: () => void;
 }) {
   const tree = useTree();
   const { family, canEdit, isMember, treeId, updatePerson, memories, places, media } = tree;
   const [tab, setTab] = useState<'about' | 'family' | 'timeline' | 'history'>('about');
   const [editing, setEditing] = useState<Memory | 'new' | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focusName) return;
+    // The name is on the first tab, which may have to appear before it can take the focus.
+    if (tab !== 'about') return setTab('about');
+    panel.current?.querySelector<HTMLInputElement>('input:not([type=file])')?.focus();
+    onNameFocused();
+  }, [focusName, tab, onNameFocused]);
 
   const entries = useMemo(
     () => timeline({ family, memories, places }, person.id),
@@ -78,6 +89,7 @@ export function Inspector({
 
   return (
     <aside
+      ref={panel}
       aria-label={nameOf(person)}
       className={cn(
         'absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col overflow-hidden rounded-t-2xl border-t border-[#D6D0BE] shadow-2xl',
@@ -159,7 +171,6 @@ export function Inspector({
                   <CommitInput
                     id={id}
                     disabled={!canEdit}
-                    autoFocus={focusName}
                     value={person.first_name}
                     onCommit={(first_name) => updatePerson(person.id, { first_name })}
                   />
@@ -399,7 +410,7 @@ function FamilyTab({
   onSelect: (id: string) => void;
   onAdd: (person: Person, side: Side) => void;
 }) {
-  const { family, people, canEdit, disconnect } = useTree();
+  const { family, people, canEdit, disconnect, setKind } = useTree();
   const [other, setOther] = useState('');
   const pets = family.persons.filter((p) => p.metadata.owner_id === person.id);
   const owner = isPet(person) && family.byId.get(String(person.metadata.owner_id));
@@ -412,14 +423,27 @@ function FamilyTab({
     );
   }
 
-  const kindLabel = (l: Link) => {
-    const kind = lineageOf(l.rel.type);
-    return kind === 'birth' ? '' : kind;
-  };
   const row = (l: Link) => (
     <li key={l.id} className="flex items-center gap-2">
       <PersonChip person={l.person} onClick={() => onSelect(l.id)} />
-      {kindLabel(l) && <span className="text-xs text-[#8C8782]">{kindLabel(l)}</span>}
+      {canEdit && lineageOf(l.rel.type) ? (
+        <select
+          aria-label={`Connection to ${nameOf(l.person)}`}
+          value={parentKind(l.rel.type)}
+          onChange={(e) => setKind(l.rel, e.target.value)}
+          className={`${inputClass} h-8 w-auto px-1.5 text-xs`}
+        >
+          {PARENT_KINDS.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        ['adopted', 'step'].includes(lineageOf(l.rel.type)) && (
+          <span className="text-xs text-[#8C8782]">{lineageOf(l.rel.type)}</span>
+        )
+      )}
       {canEdit && (
         <IconButton
           label={`Disconnect ${nameOf(l.person)}`}

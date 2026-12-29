@@ -335,7 +335,7 @@ export function edgeShape(
   const home = householdsOf(family).get(
     `${kind}:${parentsOf(family, rel.person_b_id, kind).join()}`,
   )!;
-  const color = kind === 'adopted' ? '#6C8FD6' : kind === 'step' ? '#9B7FD1' : home.color;
+  const { color } = home;
   const dash = kind === 'adopted' ? '7 4' : kind === 'step' ? '3 4' : undefined;
 
   const other = parents.find((id) => id !== rel.person_a_id);

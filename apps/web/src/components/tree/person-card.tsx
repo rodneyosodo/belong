@@ -58,7 +58,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
   const dead = isDeceased(person);
   const pet = isPet(person);
   const unnamed = isUnnamed(person);
-  const clan = show.clans && String(person.metadata.clan ?? '');
+  const clan = show.clans && String(person.metadata.clan ?? '').trim();
   const acceptsPhoto = (e: React.DragEvent) =>
     canEdit && [...e.dataTransfer.items].some((i) => i.type.startsWith('image/'));
 

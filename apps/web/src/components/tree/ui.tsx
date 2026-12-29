@@ -148,7 +148,6 @@ export function CommitInput({
   placeholder?: string;
   disabled?: boolean;
   list?: string;
-  autoFocus?: boolean;
   'aria-label'?: string;
 }) {
   const [draft, setDraft] = useState(value);

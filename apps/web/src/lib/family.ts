@@ -41,16 +41,15 @@ export function splitName(name: string): Partial<Person> {
 export function isYounger(a: Person, b: Person): boolean {
   const born = (p: Person) => {
     const d = parseDate(p.date_of_birth);
-    return d ? d.year * 372 + (d.month ?? 0) * 31 + (d.day ?? 0) : Infinity;
+    return d ? d.year * 10_000 + (d.month ?? 0) * 100 + (d.day ?? 0) : Infinity;
   };
   const [x, y] = [born(a), born(b)];
   return x === y ? a.created_at > b.created_at : x > y;
 }
 
 export const initialsOf = (p: Person) =>
-  [p.first_name || nameOf(p), p.last_name]
-    .flatMap((n) => n.trim().split(/\s+/))
-    .filter(Boolean)
+  nameOf(p)
+    .split(/\s+/)
     .filter((_, i, all) => i === 0 || i === all.length - 1)
     .map((w) => [...w][0])
     .join('')

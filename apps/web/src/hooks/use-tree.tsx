@@ -279,7 +279,12 @@ function useTreeState(treeId: string) {
           },
           async () => {
             await relationshipApi.delete(treeId, id);
-            await relationshipApi.restore(treeId, r.id);
+            try {
+              await relationshipApi.restore(treeId, r.id);
+            } catch (err) {
+              await relationshipApi.restore(treeId, id);
+              throw err;
+            }
           },
         );
       },

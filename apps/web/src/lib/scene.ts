@@ -133,7 +133,7 @@ export function buildScene(
       parts.push(text(cx, line + 1, 11, 400, '#5E5954', life.join(' · ')));
       line += 16;
     }
-    const clan = String(p.metadata?.clan ?? '');
+    const clan = String(p.metadata?.clan ?? '').trim();
     if (o.clans && clan) {
       parts.push(text(cx, line + 1, 10, 500, '#8C8782', wrap(clan, 10, 500, CARD_W - 20, 1)[0]));
       line += 14;
