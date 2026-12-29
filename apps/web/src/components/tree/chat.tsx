@@ -130,6 +130,8 @@ export function Chat({
       aria-label="Family chat"
       className={cn(
         'absolute inset-0 z-20 flex flex-col overflow-hidden max-md:rounded-none',
+        // On a phone the bar at the top floats over the canvas, and would cover the close button.
+        floating && 'max-md:top-14',
         panelClass(floating),
       )}
     >
