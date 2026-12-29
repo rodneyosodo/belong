@@ -20,6 +20,7 @@ export function PhotoCrop({
   onDone: (file: File) => Promise<void>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const [image, setImage] = useState<ImageBitmap | null>(null);
   const [zoom, setZoom] = useState(1);
   const [center, setCenter] = useState({ x: 0.5, y: 0.5 });
@@ -48,13 +49,14 @@ export function PhotoCrop({
     ctx.drawImage(image, x, y, side, side, 0, 0, OUT, OUT);
   }, [image, x, y, side]);
 
-  const move = (dx: number, dy: number) => {
+  // The crop is shown smaller on narrow phones, so a finger moves it by screen pixels.
+  const move = (dx: number, dy: number, shown = VIEW) => {
     if (!image) return;
-    const perPixel = side / VIEW;
-    setCenter({
-      x: clamp(center.x, image.width) - (dx * perPixel) / image.width,
-      y: clamp(center.y, image.height) - (dy * perPixel) / image.height,
-    });
+    const perPixel = side / shown;
+    setCenter((now) => ({
+      x: clamp(now.x, image.width) - (dx * perPixel) / image.width,
+      y: clamp(now.y, image.height) - (dy * perPixel) / image.height,
+    }));
   };
 
   return (
@@ -70,10 +72,26 @@ export function PhotoCrop({
         height={OUT}
         tabIndex={0}
         aria-label="Photo preview. Use the arrow keys to move it."
-        className="mx-auto cursor-grab touch-none rounded-full border-2 border-[#2F5D4A] active:cursor-grabbing"
-        style={{ width: VIEW, height: VIEW }}
-        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-        onPointerMove={(e) => e.buttons === 1 && move(e.movementX, e.movementY)}
+        className="mx-auto block aspect-square w-full max-w-[280px] cursor-grab touch-none rounded-full border-2 border-[#2F5D4A] active:cursor-grabbing"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || d.id !== e.pointerId) return;
+          const dx = e.clientX - d.x;
+          const dy = e.clientY - d.y;
+          d.x = e.clientX;
+          d.y = e.clientY;
+          move(dx, dy, e.currentTarget.clientWidth);
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
         onKeyDown={(e) => {
           const by = {
             ArrowLeft: [8, 0],
@@ -83,7 +101,7 @@ export function PhotoCrop({
           }[e.key];
           if (!by) return;
           e.preventDefault();
-          move(by[0], by[1]);
+          move(by[0], by[1], canvas.current?.clientWidth ?? VIEW);
         }}
       />
       <label className="flex items-center gap-3 text-sm text-[#5E5954]">

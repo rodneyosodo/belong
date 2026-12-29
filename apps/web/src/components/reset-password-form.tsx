@@ -93,7 +93,7 @@ export function ResetPasswordForm({
   return (
     <div className={cn('flex min-h-svh', className)} {...props}>
       <LeftPanel />
-      <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-16">
+      <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-6 md:p-16">
         <div className="flex w-full max-w-[400px] flex-col gap-8">
           <div className="flex flex-col gap-2">
             <h2 className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#2D2926]">

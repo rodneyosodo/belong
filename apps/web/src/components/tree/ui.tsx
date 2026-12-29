@@ -198,7 +198,7 @@ export function DateInput({
   return (
     <div>
       <input
-        placeholder="1960-05-14 or c. 1940s"
+        placeholder="1960-05-14"
         {...props}
         value={draft}
         aria-invalid={unclear}
@@ -209,7 +209,7 @@ export function DateInput({
           if (next !== value) onChange(next);
         }}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        className={inputClass}
+        className={`${inputClass} max-sm:px-2`}
       />
       {draft && (
         <p className={cn('mt-1 text-xs', unclear ? 'text-[#A65F46]' : 'text-[#8C8782]')}>

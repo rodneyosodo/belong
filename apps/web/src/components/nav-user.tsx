@@ -29,7 +29,7 @@ export function NavUser({
     avatar: string;
   };
 }) {
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
 
@@ -42,6 +42,7 @@ export function NavUser({
       toast.error(error.message ?? 'Failed to sign out');
       return;
     }
+    if (isMobile) setOpenMobile(false);
     navigate({ to: '/login' });
   };
 
@@ -92,7 +93,12 @@ export function NavUser({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => navigate({ to: '/profile' })}>
+              <DropdownMenuItem
+                onClick={() => {
+                  if (isMobile) setOpenMobile(false);
+                  navigate({ to: '/profile' });
+                }}
+              >
                 <UserRoundIcon />
                 Profile
               </DropdownMenuItem>

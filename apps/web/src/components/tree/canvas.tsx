@@ -408,7 +408,7 @@ export function Canvas({
               ))}
             </fieldset>
           )}
-          <div className={cn(BAR, 'gap-0.5 max-md:gap-0')}>
+          <div className={cn(BAR, 'relative gap-0.5 max-md:gap-0')}>
             <Search
               onPick={(id) => {
                 onSelect(id);
@@ -539,8 +539,8 @@ function Search({ onPick }: { onPick: (id: string) => void }) {
     setQuery('');
   };
   return (
-    <div className="relative">
-      <div className="relative w-9 transition-[width] focus-within:w-52 has-[input:not(:placeholder-shown)]:w-52 motion-reduce:transition-none pointer-coarse:w-11">
+    <div className="relative max-md:w-11 max-md:has-[input:focus]:static">
+      <div className="relative w-9 transition-[width] focus-within:w-52 motion-reduce:transition-none max-md:focus-within:absolute max-md:focus-within:inset-1 max-md:focus-within:z-10 max-md:focus-within:!h-auto max-md:focus-within:!w-auto md:has-[input:not(:placeholder-shown)]:w-52 pointer-coarse:w-11">
         <SearchIcon className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-4 text-[#8C8782]" />
         <input
           value={query}
@@ -552,7 +552,7 @@ function Search({ onPick }: { onPick: (id: string) => void }) {
           placeholder="Find someone"
           aria-label="Find someone"
           title="Find someone"
-          className={`${inputClass} cursor-pointer border-transparent pl-8 not-focus:placeholder:text-transparent hover:bg-[#F1EEE5] focus:cursor-text focus:hover:bg-white`}
+          className={`${inputClass} cursor-pointer border-transparent pl-8 not-focus:placeholder:text-transparent hover:bg-[#F1EEE5] focus:cursor-text focus:hover:bg-white max-md:focus:h-full`}
         />
       </div>
       {query.trim() && (

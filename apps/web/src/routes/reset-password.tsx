@@ -13,6 +13,7 @@ export const Route = createFileRoute('/reset-password')({
 
 function ResetPasswordPage() {
   const { token } = Route.useSearch();
+  const navigate = useNavigate();
 
   if (!token) {
     return (
@@ -29,7 +30,7 @@ function ResetPasswordPage() {
           </p>
         </div>
         <Button
-          onClick={() => useNavigate()({ to: '/forgot-password' })}
+          onClick={() => navigate({ to: '/forgot-password' })}
           className="h-11 rounded-lg bg-[#2F5D4A] text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C]"
         >
           Request a new reset link

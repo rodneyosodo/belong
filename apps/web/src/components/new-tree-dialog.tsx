@@ -54,8 +54,8 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-2xl border-[#DAD6C9] bg-[#ECEAE1] p-0">
-        <DialogHeader className="flex flex-row items-center gap-3 border-b border-[#DAD6C9] p-6">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-[#2F5D4A]">
+        <DialogHeader className="flex flex-row items-center gap-3 border-b border-[#DAD6C9] p-4 sm:p-6">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#2F5D4A]">
             <GitBranchIcon className="size-5 text-[#F5F2E9]" />
           </div>
           <div>
@@ -68,7 +68,7 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
           </div>
         </DialogHeader>
 
-        <div className="flex flex-col gap-5 px-6">
+        <div className="flex flex-col gap-4 px-4 sm:gap-5 sm:px-6">
           <div className="flex flex-col gap-1.5">
             <Label className="text-[13px] font-medium text-[#2D2926]">Tree Name</Label>
             <Input
@@ -92,11 +92,11 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
 
           <div className="flex flex-col gap-2">
             <Label className="text-[13px] font-medium text-[#2D2926]">Start Method</Label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setMethod('scratch')}
-                className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                className={`flex items-center gap-3 rounded-lg border p-3 text-left transition-colors sm:p-4 ${
                   method === 'scratch'
                     ? 'border-[#2F5D4A] bg-[#F5F2E9]'
                     : 'border-[#DAD6C9] bg-[#F5F2E9] hover:bg-white'
@@ -121,7 +121,7 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
               <button
                 type="button"
                 onClick={() => setMethod('gedcom')}
-                className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                className={`flex items-center gap-3 rounded-lg border p-3 text-left transition-colors sm:p-4 ${
                   method === 'gedcom'
                     ? 'border-[#2F5D4A] bg-[#F5F2E9]'
                     : 'border-[#DAD6C9] bg-[#F5F2E9] hover:bg-white'
@@ -147,12 +147,12 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
           </div>
         </div>
 
-        <DialogFooter className="flex items-center justify-end gap-3 border-t border-[#DAD6C9] p-6">
+        <DialogFooter className="flex flex-row flex-wrap items-center justify-end gap-2 border-t border-[#DAD6C9] p-4 sm:gap-3 sm:p-6">
           <DialogClose
             render={
               <Button
                 variant="ghost"
-                className="h-11 rounded-lg border border-[#DAD6C9] bg-white px-6 text-sm font-medium text-[#5E5954] hover:bg-[#ECEAE1]"
+                className="h-11 rounded-lg border border-[#DAD6C9] bg-white px-5 text-sm font-medium text-[#5E5954] hover:bg-[#ECEAE1] sm:px-6"
               >
                 Cancel
               </Button>
@@ -161,7 +161,7 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
           <Button
             disabled={!name.trim() || loading}
             onClick={handleCreate}
-            className="h-11 rounded-lg bg-[#2F5D4A] px-6 text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C] disabled:opacity-50"
+            className="h-11 rounded-lg bg-[#2F5D4A] px-5 text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C] disabled:opacity-50 sm:px-6"
           >
             {loading && <Loader2 className="mr-2 size-4 animate-spin" />}
             Create Tree
