@@ -15,28 +15,28 @@
     "docker:push": "tag=${TAG:-latest} && docker push ghcr.io/rodneyosodo/belong/web:$tag && docker push ghcr.io/rodneyosodo/belong/web:latest"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.0.0",
-    "@tanstack/react-router": "^1.170.18",
-    "@tanstack/react-router-devtools": "^1.167.0",
+    "@dagrejs/dagre": "^3.1.5",
+    "@tanstack/react-router": "^1.172.1",
+    "@tanstack/react-router-devtools": "^1.167.7",
     "@workspace/ui": "workspace:*",
-    "@xyflow/react": "^12.11.2",
-    "better-auth": "^1.6.25",
+    "@xyflow/react": "^13.1.0",
+    "better-auth": "^1.7.32",
     "jspdf": "^4.2.1",
-    "lucide-react": "^1.27.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "sonner": "^2.0.7"
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@tanstack/router-plugin": "^1.168.23",
-    "@types/node": "^26.1.2",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.4",
-    "bun-types": "^1.3.14",
-    "globals": "^17.8.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.1.5"
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/router-plugin": "^1.170.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "bun-types": "^1.5.0",
+    "globals": "^17.15.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
