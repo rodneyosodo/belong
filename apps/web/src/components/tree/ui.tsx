@@ -377,7 +377,7 @@ export function Modal({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         className={cn(
-          'max-h-[90svh] gap-4 overflow-y-auto rounded-2xl border-[#DAD6C9] bg-[#FBFAF5] p-5 sm:max-w-md',
+          'max-h-[90svh] gap-4 overflow-y-auto rounded-2xl border-[#DAD6C9] bg-[#FBFAF5] p-5 text-[#2D2926] sm:max-w-md',
           className,
         )}
       >

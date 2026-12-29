@@ -320,7 +320,7 @@ function TreePage() {
     .filter(Boolean)
     .toSorted();
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F6F4EE] max-md:pb-14">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F6F4EE] text-[#2D2926] max-md:pb-14">
       <datalist id={CLANS_LIST}>
         {clans.map((c) => (
           <option key={c} value={c} />
