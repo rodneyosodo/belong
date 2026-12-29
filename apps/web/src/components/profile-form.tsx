@@ -194,7 +194,7 @@ export function ProfileForm() {
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem className="hidden md:block">
-                  <BreadcrumbLink href="/">Lineage</BreadcrumbLink>
+                  <BreadcrumbLink href="/">Belong</BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />
                 <BreadcrumbItem>
@@ -298,7 +298,7 @@ export function ProfileForm() {
                     <button
                       type="button"
                       onClick={() => setShowCurrent((s) => !s)}
-                      className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2"
+                      className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 -translate-y-1/2 p-3"
                     >
                       {showCurrent ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
@@ -318,7 +318,7 @@ export function ProfileForm() {
                     <button
                       type="button"
                       onClick={() => setShowNew((s) => !s)}
-                      className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2"
+                      className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 -translate-y-1/2 p-3"
                     >
                       {showNew ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
@@ -338,7 +338,7 @@ export function ProfileForm() {
                     <button
                       type="button"
                       onClick={() => setShowConfirm((s) => !s)}
-                      className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2"
+                      className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 -translate-y-1/2 p-3"
                     >
                       {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>

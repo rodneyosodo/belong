@@ -1,0 +1,542 @@
+import {
+  CameraIcon,
+  ChevronDownIcon,
+  CombineIcon,
+  LocateIcon,
+  PlusIcon,
+  Trash2Icon,
+  UnlinkIcon,
+  XIcon,
+} from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+
+import { errorText, useTree } from '@/hooks/use-tree';
+import { mediaApi, type Memory, type Person, type Relationship } from '@/lib/api';
+import { ageOf, formatDate, isDeceased, lifespan } from '@/lib/dates';
+import { completeness, isPet, lineageOf, nameOf, type Link } from '@/lib/family';
+import { DETAILS } from '@/lib/fields';
+
+import { History } from './history';
+import { AttachButton, MediaTile, MemoryDialog, timeline, TimelineEntry } from './memories';
+import type { Side } from './person-card';
+import { PhotoCrop } from './photo-crop';
+import {
+  CommitInput,
+  DateInput,
+  Field,
+  IconButton,
+  inputClass,
+  PersonChip,
+  Portrait,
+  Segments,
+  SoftButton,
+} from './ui';
+
+export function Inspector({
+  person,
+  onClose,
+  onSelect,
+  onLocate,
+  onAdd,
+  onMerge,
+}: {
+  person: Person;
+  onClose: () => void;
+  onSelect: (id: string) => void;
+  onLocate: () => void;
+  onAdd: (person: Person, side: Side) => void;
+  onMerge: () => void;
+}) {
+  const tree = useTree();
+  const { family, canEdit, isMember, treeId, updatePerson, memories, places, media } = tree;
+  const [tab, setTab] = useState<'about' | 'family' | 'timeline' | 'history'>('about');
+  const [editing, setEditing] = useState<Memory | 'new' | null>(null);
+  const [crop, setCrop] = useState<File | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const closeCrop = useCallback(() => setCrop(null), []);
+
+  const entries = useMemo(
+    () => timeline({ family, memories, places }, person.id),
+    [family, memories, places, person.id],
+  );
+  const mine = memories.filter((m) => m.person_ids.includes(person.id));
+  const files = media.filter((m) => m.person_id === person.id);
+  const { percent, next } = completeness(person, family, mine.length);
+  const age = ageOf(person);
+  const pet = isPet(person);
+  const text = (key: string) => String(person.metadata[key] ?? '');
+  const setMeta = (key: string) => (value: string) =>
+    updatePerson(person.id, { metadata: { [key]: value } });
+
+  return (
+    <aside
+      aria-label={nameOf(person)}
+      className="absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col rounded-t-2xl border-t border-[#D6D0BE] bg-[#FBFAF5] shadow-2xl md:static md:h-auto md:w-[380px] md:shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"
+    >
+      <header className="flex items-center gap-3 p-4 pb-3">
+        <button
+          type="button"
+          disabled={!canEdit}
+          aria-label="Change photo"
+          onClick={() => photoInput.current?.click()}
+          className="group relative rounded-full focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none"
+        >
+          <Portrait person={person} className="size-14 text-lg" />
+          {canEdit && (
+            <span className="absolute -right-1 -bottom-1 rounded-full border border-[#D6D0BE] bg-white p-1 text-[#5E5954] group-hover:text-[#7D6B3D]">
+              <CameraIcon className="size-3.5" />
+            </span>
+          )}
+        </button>
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          hidden
+          aria-label="Choose a portrait"
+          onChange={(e) => {
+            setCrop(e.target.files?.[0] ?? null);
+            e.target.value = '';
+          }}
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-['Playfair_Display_Variable'] text-xl font-semibold text-[#2D2926]">
+            {nameOf(person)}
+          </h2>
+          <p className="truncate text-sm text-[#5E5954]">
+            {[lifespan(person), age && `${isDeceased(person) ? 'lived ' : ''}${age.years} years`]
+              .filter(Boolean)
+              .join(' · ') || (pet ? text('species') : 'No dates yet')}
+          </p>
+        </div>
+        <div className="flex self-start">
+          <IconButton label="Center on the tree" onClick={onLocate}>
+            <LocateIcon className="size-4" />
+          </IconButton>
+          <IconButton label="Close" onClick={onClose}>
+            <XIcon className="size-4" />
+          </IconButton>
+        </div>
+      </header>
+      <div className="px-4 pb-3">
+        <Segments
+          label="Section"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'about', label: 'About' },
+            { value: 'family', label: 'Family' },
+            { value: 'timeline', label: `Timeline (${entries.length})` },
+            ...(isMember ? [{ value: 'history' as const, label: 'History' }] : []),
+          ]}
+        />
+      </div>
+
+      <div className="flex-1 overflow-y-auto border-t border-[#EDEAD8] p-4">
+        {tab === 'about' && (
+          <div key={person.id} className="flex flex-col gap-4">
+            {canEdit && next && (
+              <p className="text-sm text-[#5E5954]">
+                <span className="font-semibold text-[#7D6B3D]">{percent}% complete.</span> Add{' '}
+                {next} next.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={pet ? 'Name' : 'First name'}>
+                {(id) => (
+                  <CommitInput
+                    id={id}
+                    disabled={!canEdit}
+                    value={person.first_name}
+                    onCommit={(first_name) => updatePerson(person.id, { first_name })}
+                  />
+                )}
+              </Field>
+              {pet ? (
+                <Field label="Kind of animal">
+                  {(id) => (
+                    <CommitInput
+                      id={id}
+                      disabled={!canEdit}
+                      value={text('species')}
+                      onCommit={(v) => v && setMeta('species')(v)}
+                    />
+                  )}
+                </Field>
+              ) : (
+                <Field label="Last name">
+                  {(id) => (
+                    <CommitInput
+                      id={id}
+                      disabled={!canEdit}
+                      value={person.last_name}
+                      onCommit={(last_name) => updatePerson(person.id, { last_name })}
+                    />
+                  )}
+                </Field>
+              )}
+            </div>
+            {!pet && (
+              <Segments
+                label="Gender"
+                disabled={!canEdit}
+                value={person.gender}
+                options={[
+                  { value: 'female', label: 'Female' },
+                  { value: 'male', label: 'Male' },
+                  { value: 'other', label: 'Other' },
+                ]}
+                onChange={(gender) =>
+                  gender !== person.gender && updatePerson(person.id, { gender })
+                }
+              />
+            )}
+            <Segments
+              label="Living or deceased"
+              disabled={!canEdit}
+              value={isDeceased(person) ? 'deceased' : 'living'}
+              options={[
+                { value: 'living', label: 'Living' },
+                { value: 'deceased', label: 'Deceased' },
+              ]}
+              onChange={(v) =>
+                updatePerson(
+                  person.id,
+                  v === 'living'
+                    ? { is_deceased: false, date_of_death: '' }
+                    : { is_deceased: true },
+                )
+              }
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Born">
+                {(id) => (
+                  <DateInput
+                    id={id}
+                    disabled={!canEdit}
+                    value={person.date_of_birth}
+                    onChange={(date_of_birth) => updatePerson(person.id, { date_of_birth })}
+                  />
+                )}
+              </Field>
+              {isDeceased(person) && (
+                <Field label="Died">
+                  {(id) => (
+                    <DateInput
+                      id={id}
+                      disabled={!canEdit}
+                      value={person.date_of_death}
+                      onChange={(date_of_death) =>
+                        updatePerson(person.id, { date_of_death, is_deceased: true })
+                      }
+                    />
+                  )}
+                </Field>
+              )}
+            </div>
+            <Field label="Notes">
+              {(id) => (
+                <CommitInput
+                  id={id}
+                  multiline
+                  disabled={!canEdit}
+                  placeholder="Habits, passions, the way they told a joke…"
+                  value={text('notes') || person.bio}
+                  onCommit={(notes) =>
+                    updatePerson(person.id, { metadata: { notes }, ...(person.bio && { bio: '' }) })
+                  }
+                />
+              )}
+            </Field>
+            {!pet && (
+              <details
+                className="group/details"
+                open={!canEdit || DETAILS.some(([k]) => person.metadata[k])}
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg py-1 text-sm font-medium text-[#2D2926]">
+                  More details
+                  <ChevronDownIcon className="size-4 transition-transform group-open/details:rotate-180" />
+                </summary>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {DETAILS.filter(
+                    ([key]) =>
+                      (canEdit || text(key)) && (key !== 'death_place' || isDeceased(person)),
+                  ).map(([key, label]) => (
+                    <Field key={key} label={label}>
+                      {(id) => (
+                        <CommitInput
+                          id={id}
+                          disabled={!canEdit}
+                          value={text(key)}
+                          onCommit={setMeta(key)}
+                        />
+                      )}
+                    </Field>
+                  ))}
+                </div>
+              </details>
+            )}
+            {files.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {files.map((m) => (
+                  <MediaTile
+                    key={m.id}
+                    media={m}
+                    onDelete={
+                      canEdit
+                        ? async () => {
+                            try {
+                              await mediaApi.delete(treeId, m.id);
+                              await tree.refreshMemories();
+                            } catch (err) {
+                              toast.error(errorText(err));
+                            }
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {canEdit && (
+              <>
+                <AttachButton owner={{ person_id: person.id }} />
+                <button
+                  type="button"
+                  onClick={onMerge}
+                  className="mt-2 inline-flex items-center gap-1.5 self-start text-sm text-[#5E5954] hover:text-[#2D2926] pointer-coarse:py-2"
+                >
+                  <CombineIcon className="size-4" /> Merge with a duplicate
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const name = nameOf(person);
+                    if (await tree.deletePerson(person)) {
+                      onClose();
+                      toast.success(`${name} removed`, {
+                        action: { label: 'Undo', onClick: () => tree.undo() },
+                      });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 self-start text-sm text-[#5E5954] hover:text-red-700 pointer-coarse:py-2"
+                >
+                  <Trash2Icon className="size-4" /> Remove from tree
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {tab === 'family' && (
+          <FamilyTab key={person.id} person={person} onSelect={onSelect} onAdd={onAdd} />
+        )}
+        {tab === 'history' && isMember && <History key={person.id} person={person} />}
+        {tab === 'timeline' && (
+          <div className="flex flex-col gap-3">
+            {canEdit && (
+              <SoftButton onClick={() => setEditing('new')}>
+                <PlusIcon className="size-4" /> Add a memory
+              </SoftButton>
+            )}
+            {entries.length === 0 && (
+              <p className="py-6 text-center text-sm text-[#5E5954]">
+                School, first job, the trip everyone still talks about. Start anywhere.
+              </p>
+            )}
+            <ul className="flex flex-col gap-2">
+              {entries.map((e) => (
+                <TimelineEntry key={e.key} entry={e} onEdit={setEditing} />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {editing && (
+        <MemoryDialog
+          memory={editing === 'new' ? undefined : editing}
+          personId={person.id}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {crop && (
+        <PhotoCrop
+          file={crop}
+          onClose={closeCrop}
+          onDone={async (file) => {
+            const uploaded = await mediaApi.upload(treeId, file, { person_id: person.id });
+            await updatePerson(person.id, { avatar_url: `/api/media/${uploaded.id}` });
+            await tree.refreshMemories();
+          }}
+        />
+      )}
+    </aside>
+  );
+}
+
+function FamilyTab({
+  person,
+  onSelect,
+  onAdd,
+}: {
+  person: Person;
+  onSelect: (id: string) => void;
+  onAdd: (person: Person, side: Side) => void;
+}) {
+  const { family, people, canEdit, disconnect } = useTree();
+  const [other, setOther] = useState('');
+  const pets = family.persons.filter((p) => p.metadata.owner_id === person.id);
+  const owner = isPet(person) && family.byId.get(String(person.metadata.owner_id));
+
+  if (owner) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-[#5E5954]">
+        Belongs with <PersonChip person={owner} onClick={() => onSelect(owner.id)} />
+      </div>
+    );
+  }
+
+  const kindLabel = (l: Link) => {
+    const kind = lineageOf(l.rel.type);
+    return kind === 'birth' ? '' : kind;
+  };
+  const row = (l: Link) => (
+    <li key={l.id} className="flex items-center gap-2">
+      <PersonChip person={l.person} onClick={() => onSelect(l.id)} />
+      {kindLabel(l) && <span className="text-xs text-[#8C8782]">{kindLabel(l)}</span>}
+      {canEdit && (
+        <IconButton
+          label={`Disconnect ${nameOf(l.person)}`}
+          className="ml-auto"
+          onClick={() => disconnect(l.rel.id)}
+        >
+          <UnlinkIcon className="size-4" />
+        </IconButton>
+      )}
+    </li>
+  );
+  const group = (title: string, items: React.ReactNode[], side?: Side) =>
+    (items.length > 0 || (canEdit && side)) && (
+      <section>
+        <div className="mb-1.5 flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-[#5E5954]">{title}</h3>
+          {canEdit && side && (
+            <button
+              type="button"
+              onClick={() => onAdd(person, side)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#7D6B3D] hover:underline pointer-coarse:px-3 pointer-coarse:py-2.5"
+            >
+              <PlusIcon className="size-3" /> Add
+            </button>
+          )}
+        </div>
+        <ul className="flex flex-col gap-1.5">{items}</ul>
+      </section>
+    );
+
+  const kinship = other && family.kinship(person.id, other);
+  const target = family.byId.get(other);
+  return (
+    <div className="flex flex-col gap-5">
+      {group('Parents', family.parents(person.id).map(row), 'parent')}
+      {group(
+        'Partners',
+        family.spouses(person.id).map((l) => (
+          <li key={l.id}>
+            <ul>{row(l)}</ul>
+            <Marriage rel={l.rel} />
+          </li>
+        )),
+        'partner',
+      )}
+      {group('Children', family.children(person.id).map(row), 'child')}
+      {group(
+        'Siblings',
+        family.siblings(person.id).map((s) => (
+          <li key={s.id} className="flex items-center gap-2">
+            <PersonChip person={s.person} onClick={() => onSelect(s.id)} />
+            {s.half && <span className="text-xs text-[#8C8782]">half</span>}
+          </li>
+        )),
+      )}
+      {group(
+        'Pets',
+        pets.map((p) => (
+          <li key={p.id}>
+            <PersonChip person={p} onClick={() => onSelect(p.id)} />
+          </li>
+        )),
+      )}
+      {people.length > 1 && (
+        <section className="rounded-xl bg-[#EDEAD8]/60 p-3">
+          <Field label={`How is someone related to ${person.first_name || nameOf(person)}?`}>
+            {(id) => (
+              <select
+                id={id}
+                value={other}
+                onChange={(e) => setOther(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">Choose a person</option>
+                {people
+                  .filter((p) => p.id !== person.id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {nameOf(p)}
+                    </option>
+                  ))}
+              </select>
+            )}
+          </Field>
+          {target && (
+            <p role="status" className="mt-2 text-sm text-[#2D2926]">
+              {kinship ? (
+                <>
+                  {nameOf(target)} is {nameOf(person)}’s <strong>{kinship}</strong>.
+                </>
+              ) : (
+                'No connection found between them on this tree.'
+              )}
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Marriage({ rel }: { rel: Relationship }) {
+  const { canEdit, updateRelationship } = useTree();
+  const value = (key: string) => String(rel.metadata[key] ?? '');
+  if (!canEdit) {
+    const line = [value('status'), formatDate(value('date')), value('place')].filter(Boolean);
+    return line.length > 0 && <p className="mt-1 text-xs text-[#5E5954]">{line.join(' · ')}</p>;
+  }
+  return (
+    <div className="mt-2 grid grid-cols-3 gap-2">
+      <select
+        aria-label="Status"
+        value={value('status')}
+        onChange={(e) => updateRelationship(rel, { status: e.target.value })}
+        className={`${inputClass} px-1.5`}
+      >
+        <option value="">Married</option>
+        <option value="partner">Partners</option>
+        <option value="divorced">Divorced</option>
+      </select>
+      <DateInput
+        aria-label="Since"
+        placeholder="Since"
+        value={value('date')}
+        onChange={(date) => updateRelationship(rel, { date })}
+      />
+      <CommitInput
+        aria-label="Where"
+        placeholder="Where"
+        value={value('place')}
+        onCommit={(place) => updateRelationship(rel, { place })}
+      />
+    </div>
+  );
+}

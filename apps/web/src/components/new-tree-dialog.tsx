@@ -42,7 +42,8 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
       onOpenChange(false);
       window.dispatchEvent(new Event('trees-changed'));
       onCreated?.();
-      navigate({ to: '/tree/$id', params: { id: tree.id } });
+      if (method === 'gedcom') navigate({ to: '/import', search: { treeId: tree.id } });
+      else navigate({ to: '/tree/$id', params: { id: tree.id } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create tree');
     } finally {

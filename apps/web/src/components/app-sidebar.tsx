@@ -80,12 +80,12 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" onClick={() => navigate({ to: '/' })} tooltip="Lineage">
+            <SidebarMenuButton size="lg" onClick={() => navigate({ to: '/' })} tooltip="Belong">
               <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
                 <GitBranchIcon className="size-4" />
               </div>
               <div className="grid flex-1 text-start leading-tight">
-                <span className="truncate text-lg font-semibold">Lineage</span>
+                <span className="truncate text-lg font-semibold">Belong</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

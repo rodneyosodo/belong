@@ -31,8 +31,9 @@ export function useHistory() {
       await entry.undo();
       pastRef.current = pastRef.current.slice(0, -1);
       futureRef.current = [entry, ...futureRef.current];
-    } catch {
+    } catch (err) {
       pastRef.current = pastRef.current.slice(0, -1);
+      throw err;
     } finally {
       busyRef.current = false;
       bump();
@@ -47,8 +48,9 @@ export function useHistory() {
       await entry.redo();
       futureRef.current = futureRef.current.slice(1);
       pastRef.current = [...pastRef.current, entry];
-    } catch {
+    } catch (err) {
       futureRef.current = futureRef.current.slice(1);
+      throw err;
     } finally {
       busyRef.current = false;
       bump();

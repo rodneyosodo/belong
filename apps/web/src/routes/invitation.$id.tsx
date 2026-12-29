@@ -7,7 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@workspace/ui/components/card';
-import { Loader2, CheckCircleIcon, XCircleIcon, MailIcon } from 'lucide-react';
+import { Loader2, XCircleIcon, MailIcon } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 
@@ -23,15 +23,8 @@ interface InvitationData {
   role: string;
   status: string;
   organizationId: string;
-  organization: {
-    name: string;
-    slug: string;
-  };
-  inviter: {
-    user: {
-      name: string;
-    };
-  };
+  organizationName: string;
+  inviterEmail: string;
   expiresAt: Date;
 }
 
@@ -41,22 +34,16 @@ function InvitationPage() {
   const [invitation, setInvitation] = useState<InvitationData | null>(null);
   const [loading, setLoading] = useState(true);
   const [responding, setResponding] = useState(false);
-  const [responded, setResponded] = useState<'accepted' | 'declined' | null>(null);
+  const [declined, setDeclined] = useState(false);
 
   useEffect(() => {
     async function load() {
-      const { data: session } = authClient.useSession();
-      if (!session) {
-        navigate({ to: '/login' });
-        return;
-      }
-
       try {
         const { data, error } = await authClient.organization.getInvitation({
           query: { id },
         });
         if (error || !data) {
-          toast.error('Invitation not found');
+          toast.error(error?.message ?? 'Invitation not found');
           navigate({ to: '/' });
           return;
         }
@@ -77,9 +64,9 @@ function InvitationPage() {
       const { error } = await authClient.organization.acceptInvitation({
         invitationId: id,
       });
-      if (error) throw error;
-      setResponded('accepted');
-      toast.success('Invitation accepted!');
+      if (error) throw new Error(error.message);
+      toast.success(`Welcome to ${invitation!.organizationName}`);
+      navigate({ to: '/tree/$id', params: { id: invitation!.organizationId } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to accept invitation');
     } finally {
@@ -93,8 +80,8 @@ function InvitationPage() {
       const { error } = await authClient.organization.rejectInvitation({
         invitationId: id,
       });
-      if (error) throw error;
-      setResponded('declined');
+      if (error) throw new Error(error.message);
+      setDeclined(true);
       toast.success('Invitation declined');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to decline invitation');
@@ -111,31 +98,16 @@ function InvitationPage() {
     );
   }
 
-  if (responded) {
+  if (declined) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F5F2E9] p-4">
         <Card className="w-full max-w-md border-[#D6D0BE]">
           <CardContent className="flex flex-col items-center gap-4 py-8">
-            {responded === 'accepted' ? (
-              <>
-                <CheckCircleIcon className="size-12 text-green-500" />
-                <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
-                  Invitation Accepted!
-                </h2>
-                <p className="text-center text-sm text-[#5E5954]">
-                  You have joined "{invitation?.organization.name}".
-                </p>
-                <Button onClick={() => navigate({ to: '/' })}>Go to Dashboard</Button>
-              </>
-            ) : (
-              <>
-                <XCircleIcon className="size-12 text-gray-400" />
-                <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
-                  Invitation Declined
-                </h2>
-                <Button onClick={() => navigate({ to: '/' })}>Go to Dashboard</Button>
-              </>
-            )}
+            <XCircleIcon className="size-12 text-gray-400" />
+            <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
+              Invitation Declined
+            </h2>
+            <Button onClick={() => navigate({ to: '/' })}>Go to Dashboard</Button>
           </CardContent>
         </Card>
       </div>
@@ -153,22 +125,17 @@ function InvitationPage() {
             Tree Invitation
           </CardTitle>
           <CardDescription>
-            {invitation?.inviter?.user?.name ?? 'Someone'} has invited you to join
+            {invitation?.inviterEmail ?? 'Someone'} has invited you to join
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-4">
           <p className="text-lg font-semibold text-[#2D2926]">
-            {invitation?.organization?.name ?? 'a family tree'}
+            {invitation?.organizationName ?? 'a family tree'}
           </p>
-          <p className="text-sm text-[#5E5954]">
-            Role:{' '}
-            <span className="font-medium">
-              {invitation?.role === 'admin'
-                ? 'Editor'
-                : invitation?.role === 'member'
-                  ? 'Viewer'
-                  : invitation?.role}
-            </span>
+          <p className="text-center text-sm text-[#5E5954]">
+            {invitation?.role === 'member'
+              ? 'You can explore the tree and join the family chat.'
+              : 'You can add people, photos and stories.'}
           </p>
           <div className="mt-4 flex gap-3">
             <Button variant="outline" onClick={handleDecline} disabled={responding}>

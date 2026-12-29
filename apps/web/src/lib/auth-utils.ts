@@ -10,6 +10,7 @@ export interface SessionData {
     email: string;
     name: string;
     image?: string;
+    isAnonymous?: boolean;
   } | null;
   session: {
     id: string;
@@ -34,20 +35,24 @@ export function isAuthRoute(pathname: string): boolean {
 }
 
 export function isPubliclyAccessible(pathname: string): boolean {
-  if (authRoutes.includes(pathname)) return true;
-  if (/^\/tree\/[^/]+$/.test(pathname)) return true;
-  if (/^\/person\/[^/]+$/.test(pathname)) return true;
-  return false;
+  return authRoutes.includes(pathname) || /^\/(tree|person|join)\/[^/]+$/.test(pathname);
+}
+
+/** Where to go after signing in. Only paths on this site are followed. */
+export function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get('next') ?? '/';
+  return /^\/(?![/\\])/.test(next) ? next : '/';
 }
 
 export async function authGuard({ location }: { location: { pathname: string } }) {
   const session = await getSession();
 
-  if (session && isAuthRoute(location.pathname)) {
-    throw redirect({ to: '/' });
+  // Guests may still open the sign-up page: that is how they keep their tree.
+  if (session?.user && !session.user.isAnonymous && isAuthRoute(location.pathname)) {
+    throw redirect({ href: nextPath() });
   }
 
   if (!session && !isPubliclyAccessible(location.pathname)) {
-    throw redirect({ to: '/login' });
+    throw redirect({ href: `/login?next=${encodeURIComponent(location.pathname)}` });
   }
 }

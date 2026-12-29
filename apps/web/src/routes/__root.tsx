@@ -7,7 +7,7 @@ import { authGuard } from '@/lib/auth-utils';
 const RootLayout = () => (
   <>
     <Outlet />
-    <Toaster />
+    <Toaster mobileOffset={{ bottom: 72 }} />
     <TanStackRouterDevtools initialIsOpen={false} position="bottom-right" />
   </>
 );

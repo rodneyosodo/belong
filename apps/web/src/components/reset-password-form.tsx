@@ -19,7 +19,7 @@ function LeftPanel() {
               <LucideGitBranch className="size-6 text-[#F5F2E9]" />
             </div>
             <span className="font-['Playfair_Display'] text-[28px] font-semibold text-[#F5F2E9]">
-              Lineage
+              Belong
             </span>
           </div>
           <h1 className="font-['Playfair_Display'] text-4xl leading-tight font-semibold text-[#F5F2E9]">
@@ -119,7 +119,7 @@ export function ResetPasswordForm({
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#8C8782] hover:text-[#2D2926]"
+                  className="absolute top-1/2 right-0 -translate-y-1/2 p-3 text-[#8C8782] hover:text-[#2D2926]"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -141,7 +141,7 @@ export function ResetPasswordForm({
                 <button
                   type="button"
                   onClick={() => setShowConfirm((s) => !s)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#8C8782] hover:text-[#2D2926]"
+                  className="absolute top-1/2 right-0 -translate-y-1/2 p-3 text-[#8C8782] hover:text-[#2D2926]"
                 >
                   {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
