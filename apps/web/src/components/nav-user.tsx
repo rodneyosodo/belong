@@ -30,9 +30,13 @@ export function NavUser({
   };
 }) {
   const { isMobile } = useSidebar();
+  const { data: session } = authClient.useSession();
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
+    const guest = (session?.user as { isAnonymous?: boolean } | undefined)?.isAnonymous;
+    if (guest && !confirm('Guests cannot sign back in. Leave and lose access to your tree?'))
+      return;
     const { error } = await authClient.signOut();
     if (error) {
       toast.error(error.message ?? 'Failed to sign out');

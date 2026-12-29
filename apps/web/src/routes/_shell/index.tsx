@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -18,11 +18,11 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { NewTreeDialog } from '@/components/new-tree-dialog';
-import { treeApi, type Tree } from '@/lib/api';
+import { backupApi, treeApi, type Tree } from '@/lib/api';
 
 export const Route = createFileRoute('/_shell/')({
   component: HomePage,
@@ -31,6 +31,7 @@ export const Route = createFileRoute('/_shell/')({
 function timeAgo(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Updated just now';
   if (mins < 60) return `Updated ${mins}m ago`;
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `Updated ${hours}h ago`;
@@ -44,6 +45,9 @@ function HomePage() {
   const [ownedTrees, setOwnedTrees] = useState<Tree[]>([]);
   const [sharedTrees, setSharedTrees] = useState<Tree[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const restoreInput = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
 
   const loadTrees = useCallback(async () => {
     try {
@@ -66,19 +70,33 @@ function HomePage() {
       await treeApi.delete(id);
       setOwnedTrees((prev) => prev.filter((t) => t.id !== id));
       setSharedTrees((prev) => prev.filter((t) => t.id !== id));
+      window.dispatchEvent(new Event('trees-changed'));
       toast.success('Tree deleted');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete tree');
     }
   };
 
+  const handleRestore = async (file: File) => {
+    try {
+      const tree = await backupApi.restore(await file.text());
+      window.dispatchEvent(new Event('trees-changed'));
+      toast.success(`"${tree.name}" restored`);
+      navigate({ to: '/tree/$id', params: { id: tree.id } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to restore the backup');
+    }
+  };
+
   const allTrees = [...ownedTrees, ...sharedTrees];
-  const totalMembers = allTrees.reduce((sum, t) => sum + Number(t.member_count ?? 0), 0);
+  const totalPeople = allTrees.reduce((sum, t) => sum + (t.person_count ?? 0), 0);
+  const matches = (t: Tree) =>
+    `${t.name} ${t.description}`.toLowerCase().includes(query.trim().toLowerCase());
 
   const stats = [
-    { value: String(allTrees.length), label: 'Family Trees', icon: GitBranchIcon },
-    { value: String(totalMembers), label: 'Total Members', icon: UsersIcon },
-    { value: String(sharedTrees.length), label: 'Shared with Me', icon: UserPlusIcon },
+    { value: String(allTrees.length), label: 'Family trees', icon: GitBranchIcon },
+    { value: String(totalPeople), label: 'People', icon: UsersIcon },
+    { value: String(sharedTrees.length), label: 'Shared with me', icon: UserPlusIcon },
   ];
 
   return (
@@ -90,7 +108,7 @@ function HomePage() {
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem className="hidden md:block">
-                <BreadcrumbLink href="/">Lineage</BreadcrumbLink>
+                <BreadcrumbLink href="/">Belong</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
@@ -99,40 +117,61 @@ function HomePage() {
             </BreadcrumbList>
           </Breadcrumb>
         </div>
-        <div className="ml-auto flex items-center gap-4 px-4">
+        <div className="ml-auto flex items-center gap-4 px-4 max-md:gap-2">
           <div className="relative hidden items-center md:flex">
             <SearchIcon className="absolute left-3 size-4 text-[#8C8782]" />
             <input
-              placeholder="Search trees..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search trees"
+              aria-label="Search trees"
               className="h-9 rounded-lg border border-[#D6D0BE] bg-[#F5F2E9] pr-4 pl-9 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782]"
             />
           </div>
+          <button
+            onClick={() => restoreInput.current?.click()}
+            className="rounded-lg border border-[#D6D0BE] bg-white px-3 py-2 text-sm font-medium text-[#2D2926] hover:bg-[#F5F2E9]"
+          >
+            Restore<span className="max-sm:sr-only"> backup</span>
+          </button>
+          <input
+            ref={restoreInput}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Choose a backup file"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleRestore(file);
+              e.target.value = '';
+            }}
+          />
           <button
             onClick={() => setNewTreeOpen(true)}
             className="flex items-center gap-2 rounded-lg bg-[#7D6B3D] px-4 py-2 text-sm font-medium text-[#F5F2E9] hover:bg-[#6A5A32]"
           >
             <PlusIcon className="size-4" />
-            <span className="hidden sm:inline">New Tree</span>
+            <span className="max-sm:sr-only">New Tree</span>
           </button>
         </div>
       </header>
-      <div className="flex flex-1 flex-col gap-6 p-6">
-        <div className="grid gap-4 md:grid-cols-3">
+      <div className="flex flex-1 flex-col gap-6 p-6 max-md:gap-4 max-md:p-4">
+        <div className="grid grid-cols-3 gap-2 md:gap-4">
           {stats.map((stat) => {
             const Icon = stat.icon;
             return (
               <div
                 key={stat.label}
-                className="rounded-2xl border border-[#D6D0BE] bg-[#E8E4D8] p-5 shadow-sm"
+                className="rounded-2xl border border-[#D6D0BE] bg-[#E8E4D8] p-3 shadow-sm md:p-5"
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="font-mono text-3xl font-semibold text-[#2D2926]">
+                    <p className="font-mono text-2xl font-semibold text-[#2D2926] md:text-3xl">
                       {loading ? '—' : stat.value}
                     </p>
-                    <p className="mt-1 text-sm text-[#5E5954]">{stat.label}</p>
+                    <p className="mt-1 text-xs text-[#5E5954] md:text-sm">{stat.label}</p>
                   </div>
-                  <Icon className="size-5 text-[#7D6B3D]/60" />
+                  <Icon className="size-5 text-[#7D6B3D]/60 max-md:hidden" />
                 </div>
               </div>
             );
@@ -186,7 +225,7 @@ function HomePage() {
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-3">
-            {ownedTrees.map((tree) => (
+            {ownedTrees.filter(matches).map((tree) => (
               <div
                 key={tree.id}
                 className="group relative overflow-hidden rounded-2xl border border-[#D6D0BE] bg-white shadow-sm"
@@ -197,7 +236,7 @@ function HomePage() {
                     style={
                       tree.cover_image
                         ? {
-                            backgroundImage: `url(${tree.cover_image})`,
+                            backgroundImage: `url("${tree.cover_image}")`,
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
@@ -218,26 +257,27 @@ function HomePage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-xs text-[#8C8782]">
                         <UsersIcon className="size-3 text-[#7D6B3D]" />
-                        <span>{tree.person_count ?? 0} members</span>
+                        <span>{tree.person_count ?? 0} people</span>
                       </div>
                       <span className="text-xs text-[#8C8782]">{timeAgo(tree.updated_at)}</span>
                     </div>
                   </div>
                 </a>
                 <button
+                  aria-label={`Delete ${tree.name}`}
                   onClick={(e) => {
                     e.preventDefault();
                     if (confirm(`Delete "${tree.name}"? This cannot be undone.`)) {
                       handleDeleteTree(tree.id);
                     }
                   }}
-                  className="absolute top-2 right-2 hidden items-center justify-center rounded-lg bg-white/80 p-1.5 text-[#8C8782] opacity-0 backdrop-blur-sm transition-opacity group-hover:flex group-hover:opacity-100 hover:text-red-500"
+                  className="absolute top-2 right-2 flex items-center justify-center rounded-lg bg-white/90 p-1.5 text-[#5E5954] transition-opacity hover:text-red-600 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 pointer-coarse:p-3"
                 >
                   <Trash2Icon className="size-4" />
                 </button>
               </div>
             ))}
-            {sharedTrees.map((tree) => (
+            {sharedTrees.filter(matches).map((tree) => (
               <div
                 key={tree.id}
                 className="overflow-hidden rounded-2xl border border-[#D6D0BE] bg-white shadow-sm"
@@ -248,7 +288,7 @@ function HomePage() {
                     style={
                       tree.cover_image
                         ? {
-                            backgroundImage: `url(${tree.cover_image})`,
+                            backgroundImage: `url("${tree.cover_image}")`,
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
@@ -269,7 +309,7 @@ function HomePage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-xs text-[#8C8782]">
                         <UsersIcon className="size-3 text-[#7D6B3D]" />
-                        <span>{tree.person_count ?? 0} members</span>
+                        <span>{tree.person_count ?? 0} people</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="rounded-full bg-[#E8E4D8] px-2 py-0.5 text-[10px] font-medium text-[#7D6B3D]">

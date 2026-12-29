@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { signIn, signUp } from '@/lib/auth-client';
+import { nextPath } from '@/lib/auth-utils';
 import { env } from '@/lib/env';
 
 function LeftPanel() {
@@ -21,20 +22,20 @@ function LeftPanel() {
               <LucideGitBranch className="size-6 text-[#F5F2E9]" />
             </div>
             <span className="font-['Playfair_Display'] text-[28px] font-semibold text-[#F5F2E9]">
-              Lineage
+              Belong
             </span>
           </div>
           <h1 className="font-['Playfair_Display'] text-4xl leading-tight font-semibold text-[#F5F2E9]">
             Start your family tree.
           </h1>
           <p className="text-base leading-relaxed text-[#8C8782]">
-            Join Lineage to build, visualize, and share your family tree. Collaborate with relatives
+            Join Belong to build, visualize, and share your family tree. Collaborate with relatives
             and preserve your heritage for generations to come.
           </p>
         </div>
         <div className="flex flex-col gap-4">
           <Feature icon={LucideGitBranch} text="Interactive tree visualization with React Flow" />
-          <Feature icon={LucideUpload} text="Import & export GEDCOM 5.5.1 files" />
+          <Feature icon={LucideUpload} text="Import and export GEDCOM 5.5.1 and 7.0" />
           <Feature icon={LucideUsers} text="Collaborate with family members in real-time" />
         </div>
       </div>
@@ -64,7 +65,12 @@ function SsoSection() {
         {hasGoogle && (
           <button
             type="button"
-            onClick={() => signIn.social({ provider: 'google' })}
+            onClick={() =>
+              signIn.social({
+                provider: 'google',
+                callbackURL: window.location.origin + nextPath(),
+              })
+            }
             className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#D6D0BE] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#EDEADE]"
           >
             <span className="text-base font-bold text-[#4285F4]">G</span>
@@ -74,7 +80,12 @@ function SsoSection() {
         {hasGithub && (
           <button
             type="button"
-            onClick={() => signIn.social({ provider: 'github' })}
+            onClick={() =>
+              signIn.social({
+                provider: 'github',
+                callbackURL: window.location.origin + nextPath(),
+              })
+            }
             className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#D6D0BE] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#EDEADE]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-[18px]">
@@ -132,19 +143,19 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
       return;
     }
 
-    navigate({ to: '/' });
+    navigate({ href: nextPath() });
   };
 
   return (
     <div className={cn('flex min-h-svh', className)} {...props}>
       <LeftPanel />
-      <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-16">
+      <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-6 md:p-16">
         <div className="flex w-full max-w-[400px] flex-col gap-8">
           <div className="flex flex-col gap-2">
             <h2 className="font-['Playfair_Display'] text-[28px] font-semibold text-[#2D2926]">
               Create an account
             </h2>
-            <p className="text-sm text-[#5E5954]">Get started with Lineage for free</p>
+            <p className="text-sm text-[#5E5954]">Get started with Belong for free</p>
           </div>
 
           <SsoSection />
@@ -204,7 +215,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#8C8782] hover:text-[#2D2926]"
+                  className="absolute top-1/2 right-0 -translate-y-1/2 p-3 text-[#8C8782] hover:text-[#2D2926]"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -225,7 +236,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((s) => !s)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#8C8782] hover:text-[#2D2926]"
+                  className="absolute top-1/2 right-0 -translate-y-1/2 p-3 text-[#8C8782] hover:text-[#2D2926]"
                 >
                   {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -244,7 +255,9 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
           <p className="text-center text-[13px] text-[#5E5954]">
             Already have an account?{' '}
             <button type="button" className="font-semibold text-[#7D6B3D] hover:underline">
-              <Link to="/login">Sign in</Link>
+              <Link to="/login" search={(prev) => prev}>
+                Sign in
+              </Link>
             </button>
           </p>
         </div>

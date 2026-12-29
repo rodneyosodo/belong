@@ -26,7 +26,7 @@ function LeftPanel() {
               <LucideGitBranch className="size-6 text-[#F5F2E9]" />
             </div>
             <span className="font-['Playfair_Display'] text-[28px] font-semibold text-[#F5F2E9]">
-              Lineage
+              Belong
             </span>
           </div>
           <h1 className="font-['Playfair_Display'] text-4xl leading-tight font-semibold text-[#F5F2E9]">

@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -16,21 +16,16 @@ import {
 } from '@workspace/ui/components/card';
 import { Separator } from '@workspace/ui/components/separator';
 import { SidebarTrigger } from '@workspace/ui/components/sidebar';
-import {
-  Upload,
-  FileText,
-  CheckCircle,
-  AlertCircle,
-  Loader2,
-  PlusIcon,
-  UsersIcon,
-  HeartIcon,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
-import { useState, useRef, useEffect, type ChangeEvent } from 'react';
+import { AlertCircle, FileText, Loader2, PlusIcon, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
-import { importApi, treeApi, type Tree } from '@/lib/api';
+import { inputClass, PrimaryButton, SoftButton } from '@/components/tree/ui';
+import { errorText } from '@/hooks/use-tree';
+import { importApi, personApi, treeApi, type Person, type Tree } from '@/lib/api';
+import { lifespan } from '@/lib/dates';
+import { nameOf } from '@/lib/family';
+import { findMatch, parseGedcom, type ParsedGedcom } from '@/lib/gedcom';
 
 export const Route = createFileRoute('/_shell/import')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -39,371 +34,138 @@ export const Route = createFileRoute('/_shell/import')({
   component: ImportPage,
 });
 
-const MONTHS: Record<string, string> = {
-  JAN: '01',
-  FEB: '02',
-  MAR: '03',
-  APR: '04',
-  MAY: '05',
-  JUN: '06',
-  JUL: '07',
-  AUG: '08',
-  SEP: '09',
-  OCT: '10',
-  NOV: '11',
-  DEC: '12',
-};
-
-function normalizeDate(dateStr?: string): string | undefined {
-  if (!dateStr) return undefined;
-  const parts = dateStr.split(' ');
-  if (parts.length === 3) {
-    const d = parts[0].padStart(2, '0');
-    const m = MONTHS[parts[1].toUpperCase()];
-    const y = parts[2];
-    return m ? `${y}-${m}-${d}` : dateStr;
-  }
-  if (parts.length === 2 && MONTHS[parts[0].toUpperCase()]) {
-    return `${parts[1]}-${MONTHS[parts[0].toUpperCase()]}`;
-  }
-  return dateStr;
-}
-
-function parseName(value: string): { firstName: string; lastName: string } {
-  const m = value.match(/^(.+?)\s*\/(.+?)\//);
-  if (m) {
-    const first = m[1].trim();
-    const last = m[2].trim();
-    return { firstName: first || last, lastName: last || first };
-  }
-  const cleaned = value.replace(/\//g, '').trim();
-  const i = cleaned.lastIndexOf(' ');
-  return i > 0
-    ? { firstName: cleaned.slice(0, i), lastName: cleaned.slice(i + 1) }
-    : { firstName: cleaned, lastName: '' };
-}
-
-type GedLine = { level: number; xref?: string; tag: string; value?: string };
-
-function tokenize(text: string): GedLine[] {
-  return text
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const trimmed = line.trim();
-      const parts = trimmed.split(' ');
-      const level = Number(parts[0]);
-      if (Number.isNaN(level)) {
-        throw new Error(`Invalid GEDCOM line: "${trimmed.slice(0, 80)}"`);
-      }
-      let idx = 1;
-      let xref: string | undefined;
-      if (parts[1]?.startsWith('@')) {
-        xref = parts[1];
-        idx = 2;
-      }
-      const tag = parts[idx] || '';
-      const value =
-        parts
-          .slice(idx + 1)
-          .join(' ')
-          .trim() || undefined;
-      return { level, xref, tag, value };
-    });
-}
-
-function buildTree(lines: GedLine[]) {
-  const root: any[] = [];
-  const stack: { level: number; node: any }[] = [];
-
-  for (const line of lines) {
-    const node: any = { tag: line.tag, xref: line.xref, value: line.value, children: [] };
-    while (stack.length > 0 && stack[stack.length - 1].level >= line.level) {
-      stack.pop();
-    }
-    if (stack.length > 0) {
-      stack[stack.length - 1].node.children.push(node);
-    } else {
-      root.push(node);
-    }
-    stack.push({ level: line.level, node });
-  }
-  return root;
-}
-
-function findChild(node: any, tag: string): any | undefined {
-  return node.children?.find((c: any) => c.tag === tag);
-}
-
-function findChildValue(node: any, tag: string): string | undefined {
-  return findChild(node, tag)?.value;
-}
-
-function getTagValues(node: any, tag: string): string[] {
-  return node.children?.filter((c: any) => c.tag === tag).map((c: any) => c.value) || [];
-}
-
-function getAllValues(node: any, path: string[]): string | undefined {
-  let current = node;
-  for (const p of path) {
-    current = findChild(current, p);
-    if (!current) return undefined;
-  }
-  return current.value;
-}
-
-interface ParsedPerson {
-  idx: number;
-  first_name: string;
-  last_name: string;
-  gender: string;
-  date_of_birth: string;
-  date_of_death: string;
-}
-
-interface ParsedRelationship {
-  person_a_id: number;
-  person_b_id: number;
-  type: string;
-}
-
-function parseGedcom(text: string): {
-  persons: ParsedPerson[];
-  relationships: ParsedRelationship[];
-  warnings: string[];
-} {
-  const warnings: string[] = [];
-
-  if (!text.trim()) {
-    throw new Error('File is empty.');
-  }
-
-  const lines = tokenize(text);
-  if (lines.length === 0) {
-    throw new Error('No valid GEDCOM lines found in file.');
-  }
-
-  const hasHead = lines.some((l) => l.tag === 'HEAD');
-  if (!hasHead) {
-    warnings.push('File does not contain a HEAD record — it may not be a valid GEDCOM file.');
-  }
-
-  const tree = buildTree(lines);
-
-  const individuals: Record<string, any> = {};
-  const families: Record<string, any> = {};
-
-  for (const node of tree) {
-    if (node.tag === 'INDI' && node.xref) individuals[node.xref] = node;
-    if (node.tag === 'FAM' && node.xref) families[node.xref] = node;
-  }
-
-  if (Object.keys(individuals).length === 0) {
-    throw new Error('No individual records (INDI) found in this GEDCOM file.');
-  }
-
-  let idCounter = 0;
-  const idMap: Record<string, number> = {};
-
-  function getId(xref: string): number {
-    if (idMap[xref] === undefined) idMap[xref] = idCounter++;
-    return idMap[xref];
-  }
-
-  const persons: ParsedPerson[] = [];
-
-  for (const [xref, node] of Object.entries(individuals)) {
-    const idx = getId(xref);
-    const nameVal = findChildValue(node, 'NAME') || 'Unknown';
-    const { firstName, lastName } = parseName(nameVal);
-    const sex = findChildValue(node, 'SEX');
-    const gender = sex === 'F' ? 'female' : sex === 'M' ? 'male' : '';
-    const birthDate = normalizeDate(getAllValues(node, ['BIRT', 'DATE'])) || '';
-    const deathDate = normalizeDate(getAllValues(node, ['DEAT', 'DATE'])) || '';
-
-    if (nameVal === 'Unknown') {
-      warnings.push(`Individual ${xref} has no NAME record.`);
-    }
-
-    persons.push({
-      idx,
-      first_name: firstName,
-      last_name: lastName,
-      gender,
-      date_of_birth: birthDate,
-      date_of_death: deathDate,
-    });
-  }
-
-  const relationships: ParsedRelationship[] = [];
-
-  for (const [, node] of Object.entries(families)) {
-    const husb = findChildValue(node, 'HUSB');
-    const wife = findChildValue(node, 'WIFE');
-    const children = getTagValues(node, 'CHIL');
-
-    const husbIdx = husb ? getId(husb) : -1;
-    const wifeIdx = wife ? getId(wife) : -1;
-
-    if (husbIdx >= 0 && wifeIdx >= 0) {
-      relationships.push({
-        person_a_id: husbIdx,
-        person_b_id: wifeIdx,
-        type: 'spouse',
-      });
-    }
-
-    const motherIdx = wifeIdx >= 0 ? wifeIdx : husbIdx;
-
-    for (const childXref of children) {
-      const childIdx = getId(childXref);
-      if (childIdx < 0) {
-        warnings.push(`Family references unknown child ${childXref}.`);
-        continue;
-      }
-      if (motherIdx >= 0) {
-        relationships.push({
-          person_a_id: motherIdx,
-          person_b_id: childIdx,
-          type: 'child',
-        });
-      }
-    }
-  }
-
-  return { persons, relationships, warnings };
-}
-
-function GenderIcon({ gender }: { gender: string }) {
-  if (gender === 'male') return <span className="text-xs text-blue-600">&#9794;</span>;
-  if (gender === 'female') return <span className="text-xs text-pink-600">&#9792;</span>;
-  return null;
-}
+type Row = { include: boolean; matchId: string };
 
 function ImportPage() {
-  const search = useSearch({ strict: false }) as { treeId: string };
+  const { treeId } = Route.useSearch();
   const navigate = useNavigate();
   const [trees, setTrees] = useState<Tree[]>([]);
-  const [selectedTreeId, setSelectedTreeId] = useState(search.treeId);
+  const [selectedTreeId, setSelectedTreeId] = useState(treeId);
+  const [existing, setExisting] = useState<Person[]>([]);
+  const [parsed, setParsed] = useState<ParsedGedcom | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
-  const [result, setResult] = useState<{
-    person_count: number;
-    relationship_count: number;
-    warnings: string[];
-  } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
-  const [showPersons, setShowPersons] = useState(false);
-  const [showRelationships, setShowRelationships] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const parsedRef = useRef<{
-    persons: ParsedPerson[];
-    relationships: ParsedRelationship[];
-    warnings: string[];
-  } | null>(null);
 
   useEffect(() => {
     treeApi
       .list()
-      .then((data) => {
-        const all = [...data.owned, ...data.shared];
-        setTrees(all);
-        if (!selectedTreeId && all.length > 0) {
-          setSelectedTreeId(all[0].id);
-        }
+      .then(({ owned, shared }) => {
+        const editable = [...owned, ...shared.filter((t) => t.user_role === 'admin')];
+        setTrees(editable);
+        setSelectedTreeId((current) => current || editable[0]?.id || '');
       })
-      .catch(() => {});
+      .catch((err) => setError(errorText(err)));
+  }, []);
+
+  useEffect(() => {
+    if (!selectedTreeId) return;
+    personApi
+      .list(selectedTreeId)
+      .then(setExisting)
+      .catch((err) => setError(errorText(err)));
   }, [selectedTreeId]);
+
+  // Pair people up again whenever the file or the destination changes.
+  useEffect(() => {
+    const used = new Set<string>();
+    setRows(
+      (parsed?.persons ?? []).map((p) => {
+        const match = findMatch(p, existing);
+        const matchId = match && !used.has(match.id) ? match.id : '';
+        if (matchId) used.add(matchId);
+        return { include: true, matchId };
+      }),
+    );
+  }, [parsed, existing]);
 
   const handleCreateTree = async () => {
     setCreating(true);
     setError(null);
     try {
-      const tree = await treeApi.create({ name: 'Imported Tree' });
+      const tree = await treeApi.create({ name: 'Imported tree' });
       setTrees((prev) => [...prev, tree]);
       setSelectedTreeId(tree.id);
-    } catch (err: any) {
-      setError(err.message || 'Failed to create tree.');
+      window.dispatchEvent(new Event('trees-changed'));
+    } catch (err) {
+      setError(errorText(err));
     } finally {
       setCreating(false);
     }
   };
 
-  const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const openFile = async (file?: File) => {
     if (!file) return;
-
-    if (!file.name.match(/\.(ged|gedcom)$/i)) {
-      setError('Please select a valid GEDCOM file (.ged or .gedcom).');
-      return;
-    }
-
     setError(null);
-    setResult(null);
+    setParsed(null);
     setFileName(file.name);
-    setLoading(true);
-    const reader = new FileReader();
-    reader.addEventListener('load', (evt) => {
-      try {
-        const text = (evt.target as FileReader)?.result as string;
-        if (!text || text.length === 0) {
-          throw new Error('File is empty.');
-        }
-        const parsed = parseGedcom(text);
-        if (parsed.persons.length === 0) {
-          setError('No individuals found in this GEDCOM file.');
-          parsedRef.current = null;
-        } else {
-          parsedRef.current = parsed;
-          setResult({
-            person_count: parsed.persons.length,
-            relationship_count: parsed.relationships.length,
-            warnings: parsed.warnings,
-          });
-        }
-      } catch (err: any) {
-        setError(
-          err.message ||
-            'Failed to parse GEDCOM file. The file may be corrupted or in an unsupported format.',
-        );
-        parsedRef.current = null;
-      }
-      setLoading(false);
-    });
-    reader.addEventListener('error', () => {
-      setError('Failed to read file. Please try again.');
-      setLoading(false);
-    });
-    reader.readAsText(file);
+    try {
+      setParsed(parseGedcom(await readGedcomText(file)));
+    } catch (err) {
+      setError(errorText(err));
+    }
   };
 
+  const setRow = (i: number, change: Partial<Row>) =>
+    setRows((prev) => prev.map((r, n) => (n === i ? { ...r, ...change } : r)));
+
+  const chosen = rows.flatMap((r, i) => (r.include ? [i] : []));
+  const merged = chosen.filter((i) => rows[i].matchId).length;
+
   const handleImport = async () => {
-    if (!parsedRef.current || !selectedTreeId) return;
+    if (!parsed || !selectedTreeId) return;
     setUploading(true);
     setError(null);
     try {
-      await importApi.gedcom(selectedTreeId, {
-        persons: parsedRef.current.persons.map((p) => ({
-          first_name: p.first_name,
-          last_name: p.last_name,
-          gender: p.gender,
-          date_of_birth: p.date_of_birth,
-          date_of_death: p.date_of_death,
+      const position = new Map(chosen.map((from, to) => [from, to]));
+      const result = await importApi.gedcom(selectedTreeId, {
+        persons: chosen.map((i) => ({
+          ...parsed.persons[i],
+          existing_id: rows[i].matchId || undefined,
         })),
-        relationships: parsedRef.current.relationships,
+        relationships: parsed.relationships.flatMap((r) => {
+          const a = position.get(r.person_a_id);
+          const b = position.get(r.person_b_id);
+          return a === undefined || b === undefined
+            ? []
+            : [{ ...r, person_a_id: a, person_b_id: b }];
+        }),
       });
+      window.dispatchEvent(new Event('trees-changed'));
+      toast.success(
+        `Added ${result.person_count} people${result.merged_count ? `, matched ${result.merged_count}` : ''}`,
+        {
+          duration: 30_000,
+          action: {
+            label: 'Undo import',
+            onClick: async () => {
+              try {
+                await importApi.undo(selectedTreeId, result.import_id);
+                window.location.reload();
+              } catch (err) {
+                toast.error(errorText(err));
+              }
+            },
+          },
+        },
+      );
       navigate({ to: '/tree/$id', params: { id: selectedTreeId } });
-    } catch (err: any) {
-      setError(err.message || 'Import failed. Please try again.');
-    } finally {
+    } catch (err) {
+      setError(errorText(err));
       setUploading(false);
     }
   };
 
   const selectedTree = trees.find((t) => t.id === selectedTreeId);
-  const parsed = parsedRef.current;
+  const q = query.trim().toLowerCase();
+  const visible = (parsed?.persons ?? [])
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => `${p.first_name} ${p.last_name}`.toLowerCase().includes(q))
+    .slice(0, 300);
 
   return (
     <>
@@ -414,7 +176,7 @@ function ImportPage() {
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem className="hidden md:block">
-                <BreadcrumbLink href="/">Lineage</BreadcrumbLink>
+                <BreadcrumbLink href="/">Belong</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
@@ -443,6 +205,7 @@ function ImportPage() {
                 </label>
                 {trees.length > 0 ? (
                   <select
+                    aria-label="Import into"
                     value={selectedTreeId}
                     onChange={(e) => setSelectedTreeId(e.target.value)}
                     className="w-full rounded-lg border border-[#D6D0BE] bg-white px-3 py-2 text-sm text-[#2D2926] outline-none focus:border-[#7D6B3D]"
@@ -476,26 +239,39 @@ function ImportPage() {
               </div>
 
               {selectedTreeId && (
-                <div
+                <button
+                  type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[#D6D0BE] bg-white p-8 text-center transition-colors hover:border-[#7D6B3D]"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    openFile(e.dataTransfer.files[0]);
+                  }}
+                  className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[#D6D0BE] bg-white p-8 text-center transition-colors hover:border-[#7D6B3D]"
                 >
                   <FileText className="size-8 text-[#8C8782]" />
                   <div>
                     <p className="text-sm font-medium text-[#2D2926]">
-                      {loading ? 'Reading file...' : (fileName ?? 'Click to select a .ged file')}
+                      {fileName ?? 'Choose a .ged file, or drop it here'}
                     </p>
-                    <p className="mt-0.5 text-xs text-[#8C8782]">GEDCOM 5.5.1 format supported</p>
+                    <p className="mt-0.5 text-xs text-[#8C8782]">
+                      GEDCOM 5.5.1 and 7.0. Nothing is added until you confirm.
+                    </p>
                   </div>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept=".ged,.gedcom"
-                    className="hidden"
-                    onChange={handleFile}
-                  />
-                </div>
+                </button>
               )}
+
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".ged,.gedcom"
+                aria-label="GEDCOM file"
+                hidden
+                onChange={(e) => {
+                  openFile(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
 
               {error && (
                 <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -507,174 +283,165 @@ function ImportPage() {
                 </div>
               )}
 
-              {result && (
-                <div className="space-y-3">
-                  <div className="flex items-start gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-700">
-                    <CheckCircle className="mt-0.5 size-4 shrink-0" />
-                    <div>
-                      <p className="font-medium">File parsed successfully!</p>
-                      <p className="text-green-600">
-                        {result.person_count} individuals, {result.relationship_count} relationships
-                        found.
-                      </p>
-                    </div>
-                  </div>
-
-                  {result.warnings.length > 0 && (
-                    <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
-                      <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                      <div>
-                        <p className="font-medium">Warnings</p>
-                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-amber-600">
-                          {result.warnings.map((w, i) => (
-                            <li key={i}>{w}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              {parsed && parsed.warnings.length > 0 && (
+                <details className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                  <summary className="cursor-pointer font-medium">
+                    {parsed.warnings.length} thing{parsed.warnings.length > 1 && 's'} to check in
+                    this file
+                  </summary>
+                  <ul className="mt-1 list-disc pl-4">
+                    {parsed.warnings.slice(0, 50).map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </CardContent>
           </Card>
 
-          {parsed && result && (
-            <>
-              <Card className="border-[#D6D0BE] shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setShowPersons(!showPersons)}
-                  className="flex w-full items-center justify-between p-4 text-left"
+          {parsed && (
+            <Card className="border-[#D6D0BE] shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base text-[#2D2926]">
+                  {chosen.length} of {parsed.persons.length} people selected
+                </CardTitle>
+                <CardDescription>
+                  {merged > 0
+                    ? `${merged} already on your tree. Only their empty fields will be filled in.`
+                    : 'Everyone selected will be added as a new person.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex gap-2">
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search this file"
+                    aria-label="Search this file"
+                    className={inputClass}
+                  />
+                  <SoftButton
+                    onClick={() => setRows((r) => r.map((x) => ({ ...x, include: true })))}
+                  >
+                    All
+                  </SoftButton>
+                  <SoftButton
+                    onClick={() => setRows((r) => r.map((x) => ({ ...x, include: false })))}
+                  >
+                    None
+                  </SoftButton>
+                </div>
+                <ul className="max-h-96 divide-y divide-[#EDEAD8] overflow-y-auto">
+                  {visible.map(({ p, i }) => {
+                    const row = rows[i];
+                    if (!row) return null;
+                    const name = `${p.first_name} ${p.last_name}`.trim() || 'Unnamed';
+                    const connected = familyIndexes(parsed, i);
+                    return (
+                      <li key={i} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                        <label className="flex min-w-40 flex-1 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={row.include}
+                            onChange={(e) => setRow(i, { include: e.target.checked })}
+                            className="size-4 accent-[#7D6B3D]"
+                          />
+                          <span>
+                            <span className="font-medium text-[#2D2926]">{name}</span>{' '}
+                            <span className="text-[#8C8782]">{lifespan(p)}</span>
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-[#7D6B3D] hover:underline"
+                          onClick={() =>
+                            setRows((r) => r.map((x, n) => ({ ...x, include: connected.has(n) })))
+                          }
+                        >
+                          Only this branch
+                        </button>
+                        {existing.length > 0 && row.include && (
+                          <div className="w-48">
+                            <select
+                              aria-label={`Match for ${name}`}
+                              value={row.matchId}
+                              onChange={(e) => setRow(i, { matchId: e.target.value })}
+                              className={inputClass}
+                            >
+                              <option value="">Add as new</option>
+                              {existing.map((e) => (
+                                <option
+                                  key={e.id}
+                                  value={e.id}
+                                  disabled={rows.some((r, n) => n !== i && r.matchId === e.id)}
+                                >
+                                  Same as {nameOf(e)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {!q && parsed.persons.length > visible.length && (
+                  <p className="text-xs text-[#8C8782]">
+                    Showing the first {visible.length}. Search to find anyone else; everyone
+                    selected is imported.
+                  </p>
+                )}
+                <PrimaryButton
+                  className="w-full"
+                  onClick={handleImport}
+                  disabled={uploading || chosen.length === 0 || !selectedTreeId}
                 >
-                  <div className="flex items-center gap-2">
-                    <UsersIcon className="size-4 text-[#7D6B3D]" />
-                    <span className="text-sm font-medium text-[#2D2926]">
-                      Individuals ({parsed.persons.length})
-                    </span>
-                  </div>
-                  {showPersons ? (
-                    <ChevronUp className="size-4 text-[#8C8782]" />
-                  ) : (
-                    <ChevronDown className="size-4 text-[#8C8782]" />
-                  )}
-                </button>
-                {showPersons && (
-                  <div className="max-h-80 overflow-auto border-t border-[#D6D0BE]">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 bg-[#F5F2E9]">
-                        <tr>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">#</th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">Name</th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">Gender</th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">Born</th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">Died</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {parsed.persons.map((p) => (
-                          <tr key={p.idx} className="border-t border-[#E8E4D8]">
-                            <td className="px-4 py-2 text-[#8C8782]">{p.idx + 1}</td>
-                            <td className="px-4 py-2 font-medium text-[#2D2926]">
-                              {p.first_name} {p.last_name}
-                            </td>
-                            <td className="px-4 py-2">
-                              <GenderIcon gender={p.gender} />
-                              <span className="text-[#5E5954]">
-                                {p.gender === 'male'
-                                  ? 'Male'
-                                  : p.gender === 'female'
-                                    ? 'Female'
-                                    : '—'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-2 text-[#5E5954]">{p.date_of_birth || '—'}</td>
-                            <td className="px-4 py-2 text-[#5E5954]">{p.date_of_death || '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Card>
-
-              <Card className="border-[#D6D0BE] shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setShowRelationships(!showRelationships)}
-                  className="flex w-full items-center justify-between p-4 text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <HeartIcon className="size-4 text-[#7D6B3D]" />
-                    <span className="text-sm font-medium text-[#2D2926]">
-                      Relationships ({parsed.relationships.length})
-                    </span>
-                  </div>
-                  {showRelationships ? (
-                    <ChevronUp className="size-4 text-[#8C8782]" />
-                  ) : (
-                    <ChevronDown className="size-4 text-[#8C8782]" />
-                  )}
-                </button>
-                {showRelationships && (
-                  <div className="max-h-80 overflow-auto border-t border-[#D6D0BE]">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 bg-[#F5F2E9]">
-                        <tr>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">#</th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">
-                            Person A
-                          </th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">Type</th>
-                          <th className="px-4 py-2 text-left font-medium text-[#5E5954]">
-                            Person B
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {parsed.relationships.map((r, i) => {
-                          const a = parsed.persons[r.person_a_id];
-                          const b = parsed.persons[r.person_b_id];
-                          return (
-                            <tr key={i} className="border-t border-[#E8E4D8]">
-                              <td className="px-4 py-2 text-[#8C8782]">{i + 1}</td>
-                              <td className="px-4 py-2 text-[#2D2926]">
-                                {a ? `${a.first_name} ${a.last_name}` : `#${r.person_a_id}`}
-                              </td>
-                              <td className="px-4 py-2 text-[#5E5954] capitalize">{r.type}</td>
-                              <td className="px-4 py-2 text-[#2D2926]">
-                                {b ? `${b.first_name} ${b.last_name}` : `#${r.person_b_id}`}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Card>
-
-              <button
-                type="button"
-                onClick={handleImport}
-                disabled={uploading}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#7D6B3D] px-4 py-2.5 text-sm font-medium text-[#F5F2E9] hover:bg-[#6A5A32] disabled:opacity-50"
-              >
-                {uploading ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    Importing...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="size-4" />
-                    Import {parsed.persons.length} people to {selectedTree?.name ?? 'Tree'}
-                  </>
-                )}
-              </button>
-            </>
+                  {uploading
+                    ? 'Importing…'
+                    : `Import ${chosen.length} people to ${selectedTree?.name ?? 'your tree'}`}
+                </PrimaryButton>
+              </CardContent>
+            </Card>
           )}
         </div>
       </div>
     </>
   );
+}
+
+/** A person's ancestors and descendants in the file, with everyone's partners. */
+function familyIndexes({ relationships }: ParsedGedcom, start: number): Set<number> {
+  const found = new Set<number>();
+  for (const up of [true, false]) {
+    const queue = [start];
+    const seen = new Set(queue);
+    for (const id of queue) {
+      found.add(id);
+      for (const r of relationships) {
+        if (r.type === 'spouse') {
+          if (r.person_a_id === id) found.add(r.person_b_id);
+          if (r.person_b_id === id) found.add(r.person_a_id);
+          continue;
+        }
+        const [from, to] = up ? [r.person_b_id, r.person_a_id] : [r.person_a_id, r.person_b_id];
+        if (from === id && !seen.has(to)) {
+          seen.add(to);
+          queue.push(to);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** Older programs save GEDCOM as UTF-16 or Windows-1252 rather than UTF-8. */
+async function readGedcomText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
 }

@@ -13,7 +13,7 @@ on:
 
 jobs:
   ci:
-    name: Lint and Build
+    name: Lint, Test and Build
     runs-on: ubuntu-latest
 
     steps:
@@ -37,6 +37,9 @@ jobs:
 
       - name: Lint
         run: bun run lint
+
+      - name: Test
+        run: bun run test
 
       - name: Build
         run: bun run build

@@ -4,13 +4,21 @@ A self-hosted family tree application. Build, visualize, and share your family t
 
 ## Features
 
-- **Visual tree editor** — drag-and-drop canvas with auto-layout (vertical, horizontal, free-form)
-- **Relationship types** — biological, adopted, step-parent/child, half-sibling, spouse/partner
-- **GEDCOM support** — import and export GEDCOM 5.5.1 files with preview
-- **Export** — PNG, PDF, GEDCOM export
-- **Collaboration** — invite members with owner/editor/viewer roles
+- **Tree canvas** — add relatives from any card, drag between cards to connect people, search, focus on one branch, lossless undo and redo. Arrange down, across or by hand
+- **Fan chart** — up to six generations of ancestors around one person
+- **Relationships** — biological, adopted and step-parents, partners, marriages and divorces, pets, and a finder that names how any two people are related
+- **Stories** — memories with dates, people, photos, audio, video and documents, on a timeline that also collects births, weddings, moves and deaths
+- **Places** — family homes and who lived there when
+- **Import** — GEDCOM 5.5.1 and 7.0, choosing who to bring in, matching people already on the tree, with undo
+- **Duplicates** — finds people entered twice, compares them side by side and merges them without losing anything; every merge can be undone
+- **Change history** — who changed what on each person, with earlier values one click away
+- **Invitations** — send a link or an email that lets relatives contribute, or only look
+- **Phones** — every screen works by touch, and Belong can be added to the home screen
+- **Print and export** — PDF on A4 up to A0 or tiled over many sheets, PNG, SVG, GEDCOM, and a full backup with photos that can be restored on any server
+- **Collaboration** — owner, editor and viewer roles enforced by the server, invite links or email, family chat with mentions and reactions, and a feed of who added what
+- **Sharing** — view-only public links and embeds
+- **No account needed to start** — try it as a guest and keep the tree when you sign up
 - **Auth** — email/password, Google OAuth, GitHub OAuth
-- **Responsive** — works on desktop and mobile
 
 ## Quick Start (Docker)
 

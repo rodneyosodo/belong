@@ -16,7 +16,7 @@ services:
     volumes:
       - belong-postgres-volume:/var/lib/postgresql
     ports:
-      - 5432:5432
+      - ${BELONG_DB_PORT:-5432}:5432
     environment:
       POSTGRES_USER: ${BELONG_DB_USER}
       POSTGRES_PASSWORD: ${BELONG_DB_PASS}

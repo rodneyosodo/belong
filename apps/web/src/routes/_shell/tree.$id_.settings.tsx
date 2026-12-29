@@ -29,11 +29,15 @@ import { MembersPanel } from '@/components/members-panel';
 import { treeApi, uploadCoverImage, type Tree } from '@/lib/api';
 
 export const Route = createFileRoute('/_shell/tree/$id_/settings')({
+  validateSearch: (search: Record<string, unknown>): { tab?: 'members' } => ({
+    tab: search.tab === 'members' ? 'members' : undefined,
+  }),
   component: TreeSettingsPage,
 });
 
 function TreeSettingsPage() {
   const { id } = Route.useParams();
+  const { tab = 'general' } = Route.useSearch();
   const [tree, setTree] = useState<Tree | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -68,7 +72,7 @@ function TreeSettingsPage() {
         description: description.trim(),
         is_public: isPublic,
       });
-      setTree(updated);
+      setTree((prev) => ({ ...updated, user_role: prev?.user_role }));
       toast.success('Settings saved');
       window.dispatchEvent(new Event('trees-changed'));
     } catch (err) {
@@ -160,7 +164,7 @@ function TreeSettingsPage() {
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem className="hidden md:block">
-                <BreadcrumbLink href="/">Lineage</BreadcrumbLink>
+                <BreadcrumbLink href="/">Belong</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
@@ -179,7 +183,7 @@ function TreeSettingsPage() {
           Tree Settings
         </h1>
 
-        <Tabs defaultValue="general" className="w-full">
+        <Tabs defaultValue={tab} className="w-full">
           <TabsList>
             <TabsTrigger value="general">General</TabsTrigger>
             {isOwner && <TabsTrigger value="members">Members</TabsTrigger>}
@@ -224,7 +228,7 @@ function TreeSettingsPage() {
                       <div
                         className="size-16 rounded-lg border bg-cover bg-center"
                         style={{
-                          backgroundImage: `url(${tree.cover_image})`,
+                          backgroundImage: `url("${tree.cover_image}")`,
                         }}
                       />
                     ) : (

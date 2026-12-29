@@ -1,0 +1,12 @@
+{
+  "name": "Belong",
+  "short_name": "Belong",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F2E9",
+  "theme_color": "#FBFAF5",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

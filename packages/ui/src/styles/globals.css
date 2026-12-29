@@ -133,3 +133,27 @@
     cursor: pointer;
   }
 }
+
+/* Outside the layers, so it also wins over size utilities. */
+@media (pointer: coarse) {
+  /* iOS zooms the page into any field with smaller text. */
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  [data-slot='button'],
+  [data-slot='input'],
+  [data-slot='sidebar-trigger'],
+  [data-slot='tabs-trigger'],
+  select {
+    min-height: 2.5rem;
+  }
+  [data-slot='button'],
+  [data-slot='sidebar-trigger'] {
+    min-width: 2.5rem;
+  }
+  [data-slot='tabs-list'] {
+    height: auto;
+  }
+}

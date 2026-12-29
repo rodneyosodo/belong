@@ -7,13 +7,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@workspace/ui/components/card';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
-import { Loader2, UserPlusIcon, XIcon, ShieldIcon, EyeIcon, CrownIcon } from 'lucide-react';
+import { Loader2, XIcon, CrownIcon } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 
 import { authClient } from '@/lib/auth-client';
+
+import { InviteForm } from './invite';
 
 interface Member {
   id: string;
@@ -45,40 +45,24 @@ interface MembersPanelProps {
   treeId: string;
 }
 
-const roleConfig: Record<string, { label: string; icon: React.ElementType; color: string }> = {
-  owner: { label: 'Owner', icon: CrownIcon, color: 'text-amber-600' },
-  admin: { label: 'Admin', icon: ShieldIcon, color: 'text-blue-600' },
-  member: { label: 'Viewer', icon: EyeIcon, color: 'text-gray-500' },
-  editor: { label: 'Editor', icon: ShieldIcon, color: 'text-green-600' },
-  viewer: { label: 'Viewer', icon: EyeIcon, color: 'text-gray-500' },
-};
-
 export function MembersPanel({ treeId }: MembersPanelProps) {
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [treeName, setTreeName] = useState('');
   const [loading, setLoading] = useState(true);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('member');
-  const [inviting, setInviting] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
-      const { data: org } = await authClient.organization.setActive({
-        organizationId: treeId,
+      const { data: org } = await authClient.organization.getFullOrganization({
+        query: { organizationId: treeId },
       });
-
-      if (!org) {
-        const { data: fullOrg } = await authClient.organization.getFullOrganization({
-          query: { organizationId: treeId },
-        });
-        if (fullOrg?.members) setMembers(fullOrg.members as unknown as Member[]);
-        if (fullOrg?.invitations) setInvitations(fullOrg.invitations as unknown as Invitation[]);
-      } else {
-        const { data: fullOrg } = await authClient.organization.getFullOrganization({
-          query: { organizationId: treeId },
-        });
-        if (fullOrg?.members) setMembers(fullOrg.members as unknown as Member[]);
-        if (fullOrg?.invitations) setInvitations(fullOrg.invitations as unknown as Invitation[]);
+      if (org) setTreeName(org.name);
+      if (org?.members) setMembers(org.members as unknown as Member[]);
+      if (org?.invitations) {
+        const pending = (org.invitations as unknown as Invitation[]).filter(
+          (i) => i.status === 'pending',
+        );
+        setInvitations(pending);
       }
     } catch {
       toast.error('Failed to load members');
@@ -91,26 +75,6 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
     loadData();
   }, [loadData]);
 
-  const handleInvite = async () => {
-    if (!inviteEmail.trim()) return;
-    setInviting(true);
-    try {
-      await authClient.organization.setActive({ organizationId: treeId });
-      const { error } = await authClient.organization.inviteMember({
-        email: inviteEmail.trim(),
-        role: inviteRole as 'admin' | 'member',
-      });
-      if (error) throw error;
-      toast.success(`Invitation sent to ${inviteEmail.trim()}`);
-      setInviteEmail('');
-      loadData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send invitation');
-    } finally {
-      setInviting(false);
-    }
-  };
-
   const handleRemoveMember = async (_memberId: string, memberEmail: string) => {
     if (!confirm(`Remove ${memberEmail} from this tree?`)) return;
     try {
@@ -118,7 +82,7 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
       const { error } = await authClient.organization.removeMember({
         memberIdOrEmail: memberEmail,
       });
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       toast.success('Member removed');
       loadData();
     } catch (err) {
@@ -133,7 +97,7 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
         memberId,
         role: newRole,
       });
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       toast.success('Role updated');
       loadData();
     } catch (err) {
@@ -147,7 +111,7 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
       const { error } = await authClient.organization.cancelInvitation({
         invitationId,
       });
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       toast.success('Invitation cancelled');
       loadData();
     } catch (err) {
@@ -169,45 +133,11 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UserPlusIcon className="size-5" />
-            Invite Member
-          </CardTitle>
-          <CardDescription>Invite someone to collaborate on this tree by email.</CardDescription>
+          <CardTitle>Invite family</CardTitle>
+          <CardDescription>Let relatives help build this tree.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="invite-email">Email address</Label>
-              <Input
-                id="invite-email"
-                type="email"
-                placeholder="colleague@example.com"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="invite-role">Role</Label>
-              <select
-                id="invite-role"
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value)}
-                className="border-input bg-background h-10 rounded-lg border px-3 text-sm"
-              >
-                <option value="admin">Editor</option>
-                <option value="member">Viewer</option>
-              </select>
-            </div>
-            <Button onClick={handleInvite} disabled={!inviteEmail.trim() || inviting}>
-              {inviting ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
-              ) : (
-                <UserPlusIcon className="mr-2 size-4" />
-              )}
-              Invite
-            </Button>
-          </div>
+          <InviteForm treeId={treeId} treeName={treeName} onInvited={loadData} />
         </CardContent>
       </Card>
 
@@ -224,15 +154,20 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
               {invitations.map((inv) => (
                 <div
                   key={inv.id}
-                  className="flex items-center justify-between rounded-lg border px-4 py-3"
+                  className="flex items-center justify-between gap-2 rounded-lg border px-4 py-3"
                 >
-                  <div>
-                    <p className="text-sm font-medium">{inv.email}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{inv.email}</p>
                     <p className="text-muted-foreground text-xs">
-                      Invited as {roleConfig[inv.role]?.label ?? inv.role}
+                      {inv.role === 'member' ? 'Can only view' : 'Can contribute'}
                     </p>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => handleCancelInvitation(inv.id)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Cancel the invitation to ${inv.email}`}
+                    onClick={() => handleCancelInvitation(inv.id)}
+                  >
                     <XIcon className="size-4" />
                   </Button>
                 </div>
@@ -253,18 +188,18 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
               return (
                 <div
                   key={member.id}
-                  className="flex items-center justify-between rounded-lg border px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Avatar className="size-8">
                       <AvatarImage src={member.user.image ?? undefined} />
                       <AvatarFallback className="text-xs">
                         {member.user.name.charAt(0).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
-                    <div>
-                      <p className="text-sm font-medium">{member.user.name}</p>
-                      <p className="text-muted-foreground text-xs">{member.user.email}</p>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{member.user.name}</p>
+                      <p className="text-muted-foreground truncate text-xs">{member.user.email}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -275,16 +210,18 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
                     ) : (
                       <div className="flex items-center gap-2">
                         <select
+                          aria-label={`What ${member.user.name} can do`}
                           value={member.role}
                           onChange={(e) => handleUpdateRole(member.id, e.target.value)}
                           className="border-input bg-background h-8 rounded border px-2 text-xs"
                         >
-                          <option value="admin">Editor</option>
-                          <option value="member">Viewer</option>
+                          <option value="admin">Can contribute</option>
+                          <option value="member">Can only view</option>
                         </select>
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Remove ${member.user.name}`}
                           onClick={() => handleRemoveMember(member.id, member.user.email)}
                         >
                           <XIcon className="text-muted-foreground size-4" />

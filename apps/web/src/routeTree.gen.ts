@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as InvitationIdRouteImport } from './routes/invitation.$id'
 import { Route as ShellProfileRouteImport } from './routes/_shell/profile'
 import { Route as ShellImportRouteImport } from './routes/_shell/import'
@@ -50,6 +51,11 @@ const ShellIndexRoute = ShellIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => ShellRoute,
+} as any)
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const InvitationIdRoute = InvitationIdRouteImport.update({
   id: '/invitation/$id',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/import': typeof ShellImportRoute
   '/profile': typeof ShellProfileRoute
   '/invitation/$id': typeof InvitationIdRoute
+  '/join/$token': typeof JoinTokenRoute
   '/person/$id': typeof ShellPersonIdRoute
   '/tree/$id': typeof ShellTreeIdRoute
   '/tree/$id/settings': typeof ShellTreeIdSettingsRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/import': typeof ShellImportRoute
   '/profile': typeof ShellProfileRoute
   '/invitation/$id': typeof InvitationIdRoute
+  '/join/$token': typeof JoinTokenRoute
   '/': typeof ShellIndexRoute
   '/person/$id': typeof ShellPersonIdRoute
   '/tree/$id': typeof ShellTreeIdRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/_shell/import': typeof ShellImportRoute
   '/_shell/profile': typeof ShellProfileRoute
   '/invitation/$id': typeof InvitationIdRoute
+  '/join/$token': typeof JoinTokenRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/person/$id': typeof ShellPersonIdRoute
   '/_shell/tree/$id': typeof ShellTreeIdRoute
@@ -134,6 +143,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/profile'
     | '/invitation/$id'
+    | '/join/$token'
     | '/person/$id'
     | '/tree/$id'
     | '/tree/$id/settings'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/profile'
     | '/invitation/$id'
+    | '/join/$token'
     | '/'
     | '/person/$id'
     | '/tree/$id'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/_shell/import'
     | '/_shell/profile'
     | '/invitation/$id'
+    | '/join/$token'
     | '/_shell/'
     | '/_shell/person/$id'
     | '/_shell/tree/$id'
@@ -173,6 +185,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   InvitationIdRoute: typeof InvitationIdRoute
+  JoinTokenRoute: typeof JoinTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -218,6 +231,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof ShellIndexRouteImport
       parentRoute: typeof ShellRoute
+    }
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/invitation/$id': {
       id: '/invitation/$id'
@@ -291,6 +311,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   InvitationIdRoute: InvitationIdRoute,
+  JoinTokenRoute: JoinTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

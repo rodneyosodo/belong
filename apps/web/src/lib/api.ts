@@ -1,27 +1,31 @@
 import { env } from './env';
+import type { ParsedPerson, ParsedRelationship } from './gedcom';
+import { trackSave } from './save-state';
 
 export interface Tree {
   id: string;
-  owner_id: string;
   name: string;
   description: string;
   cover_image: string;
   is_public: boolean;
   created_at: string;
   updated_at: string;
-  member_count?: string;
-  person_count?: string;
-  user_role?: string;
+  member_count?: number;
+  person_count?: number;
+  user_role?: 'owner' | 'admin' | 'member' | 'public';
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export const request = <T>(path: string, options?: RequestInit): Promise<T> => {
+  const response = send<T>(path, options);
+  return options?.method ? trackSave(response) : response;
+};
+
+async function send<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${env.BELONG_BACKEND_URL}${path}`, {
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
     ...options,
+    // The browser sets the multipart boundary itself.
+    headers: options?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
   });
 
   if (!res.ok) {
@@ -105,6 +109,9 @@ export const personApi = {
     request<{ success: boolean }>(`/api/trees/${treeId}/persons/${personId}`, {
       method: 'DELETE',
     }),
+
+  restore: (treeId: string, personId: string) =>
+    request(`/api/trees/${treeId}/persons/${personId}/restore`, { method: 'POST' }),
 };
 
 export const relationshipApi = {
@@ -128,6 +135,15 @@ export const relationshipApi = {
     request<{ success: boolean }>(`/api/trees/${treeId}/relationships/${relationshipId}`, {
       method: 'DELETE',
     }),
+
+  update: (treeId: string, relationshipId: string, metadata: Record<string, unknown>) =>
+    request<Relationship>(`/api/trees/${treeId}/relationships/${relationshipId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ metadata }),
+    }),
+
+  restore: (treeId: string, relationshipId: string) =>
+    request(`/api/trees/${treeId}/relationships/${relationshipId}/restore`, { method: 'POST' }),
 };
 
 export interface TreeLayout {
@@ -147,29 +163,27 @@ export const layoutApi = {
 };
 
 export interface ImportResult {
-  success: boolean;
+  import_id: string;
   person_count: number;
+  merged_count: number;
+  relationship_count: number;
 }
 
 export const importApi = {
   gedcom: (
     treeId: string,
     data: {
-      persons: {
-        first_name: string;
-        last_name: string;
-        gender: string;
-        date_of_birth: string;
-        date_of_death: string;
-        metadata?: Record<string, unknown>;
-      }[];
-      relationships: { person_a_id: number; person_b_id: number; type: string }[];
+      persons: (ParsedPerson & { existing_id?: string })[];
+      relationships: ParsedRelationship[];
     },
   ) =>
     request<ImportResult>(`/api/trees/${treeId}/import`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  undo: (treeId: string, importId: string) =>
+    request(`/api/trees/${treeId}/imports/${importId}`, { method: 'DELETE' }),
 };
 
 export async function uploadCoverImage(
@@ -194,62 +208,154 @@ export async function uploadCoverImage(
   return res.json();
 }
 
-export async function uploadPersonPhoto(
-  file: File,
-): Promise<{ success: boolean; photo_url: string }> {
-  const body = new FormData();
-  body.append('file', file);
-
-  const res = await fetch(`${env.BELONG_BACKEND_URL}/api/upload/person-photo`, {
-    method: 'POST',
-    credentials: 'include',
-    body,
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Upload failed' }));
-    throw new Error(err.error ?? 'Upload failed');
-  }
-
-  return res.json();
-}
-
-export interface PersonEvent {
+export interface Memory {
   id: string;
-  person_id: string;
   type: string;
   title: string;
   date: string;
-  description: string;
-  metadata: Record<string, unknown>;
+  body: string;
+  pinned: boolean;
+  author: string | null;
+  person_ids: string[];
   created_at: string;
-  updated_at: string;
 }
 
-export const eventApi = {
-  list: (personId: string) => request<PersonEvent[]>(`/api/persons/${personId}/events`),
+export interface Residence {
+  person_id: string;
+  from_date: string;
+  to_date: string;
+}
 
-  create: (
-    personId: string,
-    data: { type?: string; title: string; date?: string; description?: string },
-  ) =>
-    request<PersonEvent>(`/api/persons/${personId}/events`, {
+export interface Place {
+  id: string;
+  name: string;
+  address: string;
+  notes: string;
+  residences: Residence[];
+}
+
+export interface Media {
+  id: string;
+  person_id: string | null;
+  memory_id: string | null;
+  name: string;
+  mime: string;
+  size: number;
+}
+
+export interface Message {
+  id: string;
+  user_id: string;
+  author: string;
+  author_image: string | null;
+  body: string;
+  reactions: Record<string, string[]>;
+  created_at: string;
+}
+
+export interface InviteLink {
+  token: string;
+  role: 'admin' | 'member';
+  expires_at: string;
+}
+
+function collection<T>(name: string) {
+  const base = (treeId: string) => `/api/trees/${treeId}/${name}`;
+  return {
+    list: (treeId: string) => request<T[]>(base(treeId)),
+    create: (treeId: string, data: Partial<T>) =>
+      request<T>(base(treeId), { method: 'POST', body: JSON.stringify(data) }),
+    update: (treeId: string, id: string, data: Partial<T>) =>
+      request<T>(`${base(treeId)}/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    delete: (treeId: string, id: string) => request(`${base(treeId)}/${id}`, { method: 'DELETE' }),
+  };
+}
+
+export const memoryApi = collection<Memory>('memories');
+export const placeApi = collection<Place>('places');
+export const linkApi = collection<InviteLink>('links');
+export const messageApi = {
+  ...collection<Message>('messages'),
+  react: (treeId: string, id: string, emoji: string) =>
+    request<Message>(`/api/trees/${treeId}/messages/${id}/reactions`, {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify({ emoji }),
     }),
+};
 
-  update: (
-    personId: string,
-    eventId: string,
-    data: Partial<Pick<PersonEvent, 'type' | 'title' | 'date' | 'description'>>,
-  ) =>
-    request<PersonEvent>(`/api/persons/${personId}/events/${eventId}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
+export interface Update {
+  id: string;
+  kind: 'person' | 'import' | 'memory' | 'place' | 'media' | 'removed' | 'merged';
+  user_id: string | null;
+  author: string | null;
+  created_at: string;
+  /** Things added, and how many different people or titles they concern. */
+  count: number;
+  total: number;
+  names: string[];
+  target: string;
+}
 
-  delete: (personId: string, eventId: string) =>
-    request<{ success: boolean }>(`/api/persons/${personId}/events/${eventId}`, {
-      method: 'DELETE',
+export const updatesApi = (treeId: string) => request<Update[]>(`/api/trees/${treeId}/updates`);
+
+export interface HistoryEntry {
+  id: string;
+  action: string;
+  /** Field changes are [before, after] pairs; relationships and merges add who the other was. */
+  changes: Record<string, unknown>;
+  created_at: string;
+  user_id: string | null;
+  author: string | null;
+  other_name: string | null;
+  /** Set on a merge that can still be undone. */
+  merge_id: string | null;
+}
+
+export const mergeApi = {
+  merge: (treeId: string, keepId: string, removeId: string, person: Partial<Person>) =>
+    request<{ id: string }>(`/api/trees/${treeId}/persons/${keepId}/merge`, {
+      method: 'POST',
+      body: JSON.stringify({ remove_id: removeId, person }),
     }),
+  undo: (treeId: string, mergeId: string) =>
+    request(`/api/trees/${treeId}/merges/${mergeId}`, { method: 'DELETE' }),
+  distinct: (treeId: string) =>
+    request<{ person_a_id: string; person_b_id: string }[]>(`/api/trees/${treeId}/distinct`),
+  markDistinct: (treeId: string, a: string, b: string) =>
+    request(`/api/trees/${treeId}/distinct`, {
+      method: 'POST',
+      body: JSON.stringify({ person_a_id: a, person_b_id: b }),
+    }),
+  history: (treeId: string, personId: string) =>
+    request<HistoryEntry[]>(`/api/trees/${treeId}/persons/${personId}/history`),
+};
+
+export const mediaApi = {
+  ...collection<Media>('media'),
+  upload: (treeId: string, file: File, owner: { person_id?: string; memory_id?: string }) => {
+    const body = new FormData();
+    body.append('file', file);
+    for (const [key, value] of Object.entries(owner)) body.append(key, value);
+    return request<Media>(`/api/trees/${treeId}/media`, { method: 'POST', body });
+  },
+};
+
+/** Avatars are stored as "/api/media/…" (or, for older ones, a data URL). */
+export const mediaUrl = (src: string) => (src.startsWith('/') ? env.BELONG_BACKEND_URL + src : src);
+
+export const treeMembersApi = (treeId: string) =>
+  request<{ id: string; name: string; image: string | null; role: string }[]>(
+    `/api/trees/${treeId}/people`,
+  );
+
+export const joinApi = {
+  get: (token: string) =>
+    request<{ tree_name: string; role: InviteLink['role'] }>(`/api/join/${token}`),
+  accept: (token: string) => request<{ tree_id: string }>(`/api/join/${token}`, { method: 'POST' }),
+};
+
+export const backupApi = {
+  download: (treeId: string) => request<Record<string, unknown>>(`/api/trees/${treeId}/backup`),
+  restore: (json: string) =>
+    request<{ id: string; name: string }>('/api/trees/restore', { method: 'POST', body: json }),
 };

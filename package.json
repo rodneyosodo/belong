@@ -14,6 +14,7 @@
     "format": "turbo format",
     "format:check": "oxfmt --check 'apps/*/src/**' 'packages/*/src/**' '!apps/web/src/routeTree.gen.ts'",
     "typecheck": "turbo typecheck",
+    "test": "turbo test",
     "docker:build": "turbo docker:build",
     "docker:push": "turbo docker:push",
     "docker:build:release": "TAG=$(node -p \"require('./package.json').version\") turbo docker:build",
