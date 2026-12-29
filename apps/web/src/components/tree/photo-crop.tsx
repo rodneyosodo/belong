@@ -74,6 +74,7 @@ export function PhotoCrop({
         aria-label="Photo preview. Use the arrow keys to move it."
         className="mx-auto block aspect-square w-full max-w-[280px] cursor-grab touch-none rounded-full border-2 border-[#2F5D4A] active:cursor-grabbing"
         onPointerDown={(e) => {
+          if (drag.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
         }}
@@ -86,11 +87,11 @@ export function PhotoCrop({
           d.y = e.clientY;
           move(dx, dy, e.currentTarget.clientWidth);
         }}
-        onPointerUp={() => {
-          drag.current = null;
+        onPointerUp={(e) => {
+          if (drag.current?.id === e.pointerId) drag.current = null;
         }}
-        onPointerCancel={() => {
-          drag.current = null;
+        onPointerCancel={(e) => {
+          if (drag.current?.id === e.pointerId) drag.current = null;
         }}
         onKeyDown={(e) => {
           const by = {
