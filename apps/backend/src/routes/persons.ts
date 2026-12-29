@@ -108,6 +108,44 @@ type RelationshipInput = {
   metadata?: unknown;
 };
 
+/** Inserts a connection and both of its history entries in one round trip. */
+async function insertRelationship(
+  db: Db,
+  treeId: string,
+  userId: string,
+  rel: {
+    id: string;
+    person_a_id: string;
+    person_b_id: string;
+    type: string;
+    metadata: unknown;
+  },
+) {
+  const { rows } = await db.query(
+    `WITH rel AS (
+       INSERT INTO relationships (id, organization_id, person_a_id, person_b_id, type, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *
+     ), hist AS (
+       INSERT INTO person_history (organization_id, person_id, created_by, action, changes)
+       SELECT $2, h.person_id, $7, 'connected',
+         jsonb_build_object('other', h.other, 'type', $5, 'parent', h.parent)
+       FROM (VALUES ($3::uuid, $4::uuid, false), ($4::uuid, $3::uuid, true)) AS h(person_id, other, parent)
+       RETURNING id
+     )
+     SELECT * FROM rel`,
+    [
+      rel.id,
+      treeId,
+      rel.person_a_id,
+      rel.person_b_id,
+      rel.type,
+      JSON.stringify(rel.metadata ?? {}),
+      userId,
+    ],
+  );
+  return rows[0];
+}
+
 async function createRelationship(
   treeId: string,
   userId: string,
@@ -128,13 +166,63 @@ async function createRelationship(
     throw new HttpError(400, 'Invalid relationship id');
   }
   const id = isUuid(body.id) ? body.id : crypto.randomUUID();
-  const { rows } = await db.query(
-    `INSERT INTO relationships (id, organization_id, person_a_id, person_b_id, type, metadata)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-    [id, treeId, a, b, type, JSON.stringify(body.metadata ?? {})],
-  );
-  await recordRelationship(db, rows[0], userId, 'connected');
-  return rows[0];
+  return insertRelationship(db, treeId, userId, {
+    id,
+    person_a_id: a,
+    person_b_id: b,
+    type,
+    metadata: body.metadata,
+  });
+}
+
+type NewRelationship = {
+  id: string;
+  person_a_id: string;
+  person_b_id: string;
+  type: string;
+  metadata: unknown;
+};
+
+/**
+ * Checks the connections of a brand-new person. Since every connection touches that person,
+ * no existing connection is between the same pair, and the common one-direction cases don't
+ * need to walk the existing ancestor graph.
+ */
+function prepareNewRelationships(id: string, raw: unknown[]): NewRelationship[] {
+  const prepared: NewRelationship[] = [];
+  const seen = new Set<string>();
+  for (const value of raw) {
+    if (!value || typeof value !== 'object') throw new HttpError(400, 'Invalid relationship');
+    const r = value as RelationshipInput;
+    const a = r.person_a_id;
+    const b = r.person_b_id;
+    const type = r.type;
+    if (a !== id && b !== id) {
+      throw new HttpError(400, 'A new relative must be part of each connection');
+    }
+    if (typeof type !== 'string' || !RELATIONSHIP_TYPES.includes(type)) {
+      throw new HttpError(
+        400,
+        `Invalid relationship type. Must be one of: ${RELATIONSHIP_TYPES.join(', ')}`,
+      );
+    }
+    if (a === b) throw new HttpError(400, 'A person cannot be related to themselves');
+    if (!isUuid(a) || !isUuid(b)) throw new HttpError(400, 'Invalid person id');
+    const pair = a < b ? `${a}|${b}` : `${b}|${a}`;
+    if (seen.has(pair)) throw new HttpError(409, 'These two people are already connected');
+    seen.add(pair);
+    if (r.id !== undefined && r.id !== null && r.id !== '' && !isUuid(r.id)) {
+      throw new HttpError(400, 'Invalid relationship id');
+    }
+    prepared.push({
+      id: isUuid(r.id) ? r.id : crypto.randomUUID(),
+      person_a_id: a,
+      person_b_id: b,
+      type,
+      metadata: r.metadata ?? {},
+    });
+  }
+  return prepared;
 }
 
 const uuidParam = (id: string) => {
@@ -161,42 +249,145 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
     }
     // Let a client choose the id up front so it can show the new card before the server answers.
     const id = isUuid(body.id) ? body.id : crypto.randomUUID();
-    const insertPerson = async (db: Db) => {
-      const { rows } = await db.query(
+    const personFields: (string | boolean)[] = [
+      id,
+      treeId,
+      str(body.first_name, 200),
+      str(body.last_name, 200),
+      str(body.gender, 20),
+      str(body.date_of_birth, 60),
+      str(body.date_of_death, 60),
+      str(body.bio),
+      str(body.avatar_url, 8_000_000),
+      !!body.is_deceased || !!body.date_of_death,
+      JSON.stringify(body.metadata ?? {}),
+      user!.id,
+    ];
+
+    const rawRelationships = Array.isArray(body.relationships) ? body.relationships : [];
+    if (rawRelationships.length === 0) {
+      const { rows } = await pool.query(
         `INSERT INTO persons (id, organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-        [
-          id,
-          treeId,
-          str(body.first_name, 200),
-          str(body.last_name, 200),
-          str(body.gender, 20),
-          str(body.date_of_birth, 60),
-          str(body.date_of_death, 60),
-          str(body.bio),
-          str(body.avatar_url, 8_000_000),
-          !!body.is_deceased || !!body.date_of_death,
-          JSON.stringify(body.metadata ?? {}),
-          user!.id,
-        ],
+        personFields,
       );
-      return rows[0];
-    };
-    const relationships = Array.isArray(body.relationships) ? body.relationships : [];
-    if (relationships.length === 0) return toPerson(await insertPerson(pool));
-    const created = await transaction(async (db) => {
-      const person = await insertPerson(db);
-      for (const rel of relationships) {
-        if (!rel || typeof rel !== 'object') throw new HttpError(400, 'Invalid relationship');
-        const r = rel as RelationshipInput;
-        if (r.person_a_id !== id && r.person_b_id !== id) {
-          throw new HttpError(400, 'A new relative must be part of each connection');
-        }
-        await createRelationship(treeId, user!.id, r, db);
+      return toPerson(rows[0]);
+    }
+
+    const relationships = prepareNewRelationships(id, rawRelationships);
+    const existingIds = [
+      ...new Set(
+        relationships
+          .flatMap((r) => [r.person_a_id, r.person_b_id])
+          .filter((personId) => personId !== id),
+      ),
+    ];
+
+    // One query checks that every other person is in the tree and counts their birth parents.
+    const { rows: existingRows } = await pool.query(
+      `SELECT p.id,
+         (SELECT count(*)::int FROM relationships r
+          JOIN persons par ON par.id = r.person_a_id AND par.deleted_at IS NULL
+          WHERE r.organization_id = $1 AND r.person_b_id = p.id
+            AND r.type = ANY($3) AND r.deleted_at IS NULL) AS birth_parents
+       FROM persons p
+       WHERE p.organization_id = $1 AND p.id = ANY($2) AND p.deleted_at IS NULL`,
+      [treeId, existingIds, BIRTH_TYPES],
+    );
+    if (existingRows.length !== existingIds.length) {
+      throw new HttpError(400, 'Person is not in this tree');
+    }
+    const birthParents = new Map<string, number>(
+      existingRows.map((row: any) => [row.id, row.birth_parents]),
+    );
+
+    const lineage = relationships.filter((r) => LINEAGE_TYPES.includes(r.type));
+    const hasSpouse = relationships.some((r) => r.type === 'spouse');
+    const directions = new Set(lineage.map((r) => (r.person_a_id === id ? 'out' : 'in')));
+    // Same-direction links around a new person can't form a cycle. Mixed links or a spouse
+    // next to a lineage link need the existing ancestor graph between the other people.
+    const needGraph = (hasSpouse && lineage.length > 0) || directions.size > 1;
+
+    const nodes = [id, ...existingIds];
+    const descendants = new Map<string, Set<string>>(nodes.map((node) => [node, new Set([node])]));
+    if (needGraph) {
+      const { rows: reachRows } = await pool.query(
+        `WITH RECURSIVE up(descendant, ancestor) AS (
+           SELECT id, id FROM unnest($2::uuid[]) AS id
+           UNION
+           SELECT up.descendant, r.person_a_id
+           FROM up
+           JOIN relationships r ON r.person_b_id = up.ancestor
+           WHERE r.organization_id = $1 AND r.type = ANY($3) AND r.deleted_at IS NULL
+         )
+         SELECT descendant, ancestor FROM up WHERE ancestor = ANY($2::uuid[])`,
+        [treeId, existingIds, LINEAGE_TYPES],
+      );
+      for (const row of reachRows as { descendant: string; ancestor: string }[]) {
+        descendants.get(row.ancestor)!.add(row.descendant);
       }
-      return person;
-    });
-    return toPerson(created);
+    }
+    const isAncestorOf = (ancestor: string, descendant: string) =>
+      descendants.get(ancestor)?.has(descendant) ?? false;
+    const addLineage = (parent: string, child: string) => {
+      if (!needGraph) return;
+      const from = nodes.filter((x) => x === parent || isAncestorOf(x, parent));
+      const to = nodes.filter((y) => y === child || isAncestorOf(child, y));
+      for (const x of from) {
+        const set = descendants.get(x)!;
+        for (const y of to) set.add(y);
+      }
+    };
+
+    const addedBirthParents = new Map<string, number>();
+    for (const r of relationships) {
+      if (needGraph && LINEAGE_TYPES.includes(r.type)) {
+        if (isAncestorOf(r.person_b_id, r.person_a_id)) {
+          throw new HttpError(400, 'A descendant cannot also be a parent');
+        }
+        addLineage(r.person_a_id, r.person_b_id);
+      } else if (
+        needGraph &&
+        r.type === 'spouse' &&
+        (isAncestorOf(r.person_a_id, r.person_b_id) || isAncestorOf(r.person_b_id, r.person_a_id))
+      ) {
+        throw new HttpError(400, 'Cannot create a spouse relationship with a descendant');
+      }
+      if (BIRTH_TYPES.includes(r.type)) {
+        const existing = r.person_b_id === id ? 0 : (birthParents.get(r.person_b_id) ?? 0);
+        const added = addedBirthParents.get(r.person_b_id) ?? 0;
+        if (existing + added >= 2) {
+          throw new HttpError(409, 'This person already has two birth parents');
+        }
+        addedBirthParents.set(r.person_b_id, added + 1);
+      }
+    }
+
+    // Single atomic statement: person, all relationships and both history rows per relationship.
+    const { rows } = await pool.query(
+      `WITH new_person AS (
+         INSERT INTO persons (id, organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *
+       ), new_relationships AS (
+         INSERT INTO relationships (id, organization_id, person_a_id, person_b_id, type, metadata)
+         SELECT (r->>'id')::uuid, $2, (r->>'person_a_id')::uuid, (r->>'person_b_id')::uuid,
+           r->>'type', coalesce(r->'metadata', '{}'::jsonb)
+         FROM jsonb_array_elements($13::jsonb) AS r
+         RETURNING id, organization_id, person_a_id, person_b_id, type
+       ), new_history AS (
+         INSERT INTO person_history (organization_id, person_id, created_by, action, changes)
+         SELECT nr.organization_id, h.person_id, $12, 'connected',
+           jsonb_build_object('other', h.other, 'type', nr.type, 'parent', h.parent)
+         FROM new_relationships nr
+         CROSS JOIN LATERAL (
+           VALUES (nr.person_a_id, nr.person_b_id, false), (nr.person_b_id, nr.person_a_id, true)
+         ) AS h(person_id, other, parent)
+         RETURNING id
+       )
+       SELECT * FROM new_person`,
+      [...personFields, JSON.stringify(relationships)],
+    );
+    return toPerson(rows[0]);
   })
   .put('/persons/:personId', async (context) => {
     const { id: treeId, personId } = context.params;

@@ -3,7 +3,7 @@ import { cors } from '@elysiajs/cors';
 import { Elysia, type Context } from 'elysia';
 
 import { HttpError, requireTree, requireUser } from './lib/access';
-import { auth, frontendUrl } from './lib/auth';
+import { auth, frontendUrl, getSessionResponse, invalidateSessionCache } from './lib/auth';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
 import { familyRoutes, mediaRoutes } from './routes/family';
@@ -11,8 +11,23 @@ import { mergeRoutes } from './routes/merge';
 import { personRoutes, singletonPersonRoutes } from './routes/persons';
 import { treeRoutes } from './routes/trees';
 
-const betterAuthView = (context: Context) => {
-  if (['POST', 'GET'].includes(context.request.method)) return auth.handler(context.request);
+const betterAuthView = async (context: Context) => {
+  const { request } = context;
+  if (['POST', 'GET'].includes(request.method)) {
+    if (request.method === 'POST') {
+      // Signing in/out, changing a password or switching organizations can change the session.
+      invalidateSessionCache();
+      try {
+        return await auth.handler(request);
+      } finally {
+        invalidateSessionCache();
+      }
+    }
+    if (new URL(request.url).pathname === '/api/auth/get-session') {
+      return getSessionResponse(request);
+    }
+    return auth.handler(request);
+  }
   context.set.status = 405;
   return 'Method Not Allowed';
 };
@@ -52,6 +67,8 @@ export const app = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 }
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       credentials: true,
       allowedHeaders: ['Content-Type', 'Authorization'],
+      // Let browsers reuse the preflight result instead of paying a round trip before every write.
+      maxAge: 86_400,
     }),
   )
   .all('/api/auth/*', betterAuthView, { parse: 'none' })
@@ -70,6 +87,7 @@ export const app = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 }
       body: { image: await imageDataUrl(context.body) },
       headers: context.request.headers,
     });
+    invalidateSessionCache();
     return { success: true };
   })
   .post('/api/upload/cover', async (context) => {

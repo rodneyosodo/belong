@@ -163,3 +163,92 @@ export const auth = betterAuth({
   ],
   socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
 });
+
+type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
+
+const SESSION_CACHE_TTL_MS = 15_000;
+const sessionCache = new Map<string, { session: Session; expires: number }>();
+const sessionResponseCache = new Map<
+  string,
+  { body: string; status: number; headers: Headers; expires: number }
+>();
+
+/** Key by the credential itself, so unrelated cookies (analytics, CDN) don't split the cache. */
+function sessionCacheKey(headers: Headers) {
+  const authorization = headers.get('authorization');
+  if (authorization) return `authorization:${authorization}`;
+  const cookie = headers.get('cookie');
+  if (!cookie) return '';
+  const match = cookie.match(/(?:^|;\s*)(?:__Secure-|__Host-)?better-auth\.session_token=([^;]+)/);
+  return match ? `session:${match[1]}` : '';
+}
+
+/** Drop cached sessions after anything that can change or revoke the current session. */
+export function invalidateSessionCache() {
+  sessionCache.clear();
+  sessionResponseCache.clear();
+}
+
+/** Cached raw response for GET /get-session, keeping better-auth's headers and refresh behavior. */
+export async function getSessionResponse(request: Request) {
+  const key = sessionCacheKey(request.headers);
+  if (!key) return auth.handler(request);
+
+  const now = Date.now();
+  const cached = sessionResponseCache.get(key);
+  if (cached && cached.expires > now) {
+    return new Response(cached.body, { status: cached.status, headers: cached.headers });
+  }
+
+  const response = await auth.handler(request);
+  const body = await response.text();
+  let expires = now + SESSION_CACHE_TTL_MS;
+  try {
+    const parsed = JSON.parse(body);
+    if (!parsed?.session?.expiresAt) expires = now + 2_000;
+    else {
+      const sessionExpiry = new Date(parsed.session.expiresAt).getTime();
+      if (Number.isFinite(sessionExpiry)) expires = Math.min(expires, sessionExpiry);
+    }
+  } catch {
+    expires = now;
+  }
+  if (response.status === 200 && expires > now) {
+    const headers = new Headers(response.headers);
+    headers.delete('set-cookie');
+    headers.delete('content-length');
+    if (sessionResponseCache.size >= 10_000) sessionResponseCache.clear();
+    sessionResponseCache.set(key, {
+      body,
+      status: response.status,
+      headers,
+      expires,
+    });
+  }
+  return new Response(body, { status: response.status, headers: response.headers });
+}
+
+/** Session lookup for API handlers; repeated calls within a burst avoid another auth query. */
+export async function getSessionCached(headers: Headers) {
+  const key = sessionCacheKey(headers);
+  if (!key) return auth.api.getSession({ headers });
+
+  const now = Date.now();
+  const cached = sessionCache.get(key);
+  if (cached && cached.expires > now) return cached.session;
+
+  const session = await auth.api.getSession({ headers });
+  let expires = now + SESSION_CACHE_TTL_MS;
+  if (!session) {
+    expires = now + 2_000;
+  } else {
+    const sessionExpiry = new Date(session.session.expiresAt).getTime();
+    if (Number.isFinite(sessionExpiry)) expires = Math.min(expires, sessionExpiry);
+  }
+
+  if (expires > now) {
+    if (sessionCache.size >= 10_000) sessionCache.clear();
+    sessionCache.set(key, { session, expires });
+  }
+  return session;
+}
