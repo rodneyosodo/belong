@@ -16,13 +16,13 @@ services:
     volumes:
       - belong-postgres-volume:/var/lib/postgresql
     ports:
-      - ${BELONG_DB_PORT:-5432}:5432
+      - 127.0.0.1:${BELONG_DB_PORT:-5432}:5432
     environment:
       POSTGRES_USER: ${BELONG_DB_USER}
       POSTGRES_PASSWORD: ${BELONG_DB_PASS}
       POSTGRES_DB: ${BELONG_DB_NAME}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${BELONG_DB_USER}"]
+      test: ["CMD-SHELL", "pg_isready -U ${BELONG_DB_USER} -d ${BELONG_DB_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -34,7 +34,7 @@ services:
     networks:
       - belong-network
     ports:
-      - 5090:5090
+      - 127.0.0.1:5090:5090
     environment:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
@@ -60,7 +60,7 @@ services:
     networks:
       - belong-network
     ports:
-      - 5091:5091
+      - 127.0.0.1:5091:5091
     environment:
       BELONG_BACKEND_URL: ${BELONG_BACKEND_URL:-http://localhost:5090}
       BELONG_GOOGLE_CLIENT_ID: ${BELONG_GOOGLE_CLIENT_ID:-}
