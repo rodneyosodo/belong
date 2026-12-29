@@ -30,7 +30,7 @@ function ResetPasswordPage() {
         </div>
         <Button
           onClick={() => useNavigate()({ to: '/forgot-password' })}
-          className="h-11 rounded-lg bg-[#7D6B3D] text-sm font-semibold text-[#F5F2E9] hover:bg-[#6A5A32]"
+          className="h-11 rounded-lg bg-[#2F5D4A] text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C]"
         >
           Request a new reset link
         </Button>

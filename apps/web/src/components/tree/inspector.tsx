@@ -92,7 +92,7 @@ export function Inspector({
       ref={panel}
       aria-label={nameOf(person)}
       className={cn(
-        'absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col overflow-hidden rounded-t-2xl border-t border-[#D6D0BE] shadow-2xl',
+        'absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col overflow-hidden rounded-t-2xl border-t border-[#DAD6C9] shadow-2xl',
         panelClass(floating),
       )}
     >
@@ -102,11 +102,11 @@ export function Inspector({
           disabled={!canEdit}
           aria-label="Change photo"
           onClick={() => photoInput.current?.click()}
-          className="group relative rounded-full focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none"
+          className="group relative rounded-full focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none"
         >
           <Portrait person={person} className="size-14 text-lg" />
           {canEdit && (
-            <span className="absolute -right-1 -bottom-1 rounded-full border border-[#D6D0BE] bg-white p-1 text-[#5E5954] group-hover:text-[#7D6B3D]">
+            <span className="absolute -right-1 -bottom-1 rounded-full border border-[#DAD6C9] bg-white p-1 text-[#5E5954] group-hover:text-[#2F5D4A]">
               <CameraIcon className="size-3.5" />
             </span>
           )}
@@ -156,12 +156,12 @@ export function Inspector({
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto border-t border-[#EDEAD8] p-4">
+      <div className="flex-1 overflow-y-auto border-t border-[#ECEAE1] p-4">
         {tab === 'about' && (
           <div key={person.id} className="flex flex-col gap-4">
             {canEdit && next && (
               <p className="text-sm text-[#5E5954]">
-                <span className="font-semibold text-[#7D6B3D]">{percent}% complete.</span> Add{' '}
+                <span className="font-semibold text-[#2F5D4A]">{percent}% complete.</span> Add{' '}
                 {next} next.
               </p>
             )}
@@ -464,7 +464,7 @@ function FamilyTab({
             <button
               type="button"
               onClick={() => onAdd(person, side)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#7D6B3D] hover:underline pointer-coarse:px-3 pointer-coarse:py-2.5"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#2F5D4A] hover:underline pointer-coarse:px-3 pointer-coarse:py-2.5"
             >
               <PlusIcon className="size-3" /> Add
             </button>
@@ -508,7 +508,7 @@ function FamilyTab({
         )),
       )}
       {people.length > 1 && (
-        <section className="rounded-xl bg-[#EDEAD8]/60 p-3">
+        <section className="rounded-xl bg-[#ECEAE1]/60 p-3">
           <Field label={`How is someone related to ${person.first_name || nameOf(person)}?`}>
             {(id) => (
               <select

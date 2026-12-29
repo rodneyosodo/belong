@@ -38,7 +38,7 @@ function JoinPage() {
   const next = { next: `/join/${token}` };
   return (
     <main className="flex min-h-svh items-center justify-center bg-[#F5F2E9] p-6">
-      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-[#D6D0BE] bg-[#FBFAF5] p-8 text-center">
+      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-[#DAD6C9] bg-[#FBFAF5] p-8 text-center">
         {error ? (
           <>
             <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold">
@@ -68,14 +68,14 @@ function JoinPage() {
                 <Link
                   to="/signup"
                   search={next}
-                  className="inline-flex h-9 items-center rounded-lg bg-[#7D6B3D] px-4 text-sm font-semibold text-[#F5F2E9]"
+                  className="inline-flex h-9 items-center rounded-lg bg-[#2F5D4A] px-4 text-sm font-semibold text-[#F5F2E9]"
                 >
                   Create an account
                 </Link>
                 <Link
                   to="/login"
                   search={next}
-                  className="inline-flex h-9 items-center rounded-lg border border-[#D6D0BE] bg-white px-4 text-sm font-medium"
+                  className="inline-flex h-9 items-center rounded-lg border border-[#DAD6C9] bg-white px-4 text-sm font-medium"
                 >
                   Sign in
                 </Link>

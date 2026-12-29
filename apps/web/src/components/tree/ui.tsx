@@ -15,7 +15,7 @@ import { initialsOf, isPet, nameOf } from '@/lib/family';
 import { accentOf, FIGURE } from '@/lib/scene';
 
 export const inputClass =
-  'h-9 pointer-coarse:h-11 w-full rounded-lg border border-[#D6D0BE] bg-white px-3 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782] focus-visible:border-[#7D6B3D] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/25 disabled:bg-transparent disabled:opacity-80';
+  'h-9 pointer-coarse:h-11 w-full rounded-lg border border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782] focus-visible:border-[#2F5D4A] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/25 disabled:bg-transparent disabled:opacity-80';
 
 /** The clans already on the tree, offered while typing one. Rendered once by the tree page. */
 export const CLANS_LIST = 'clans';
@@ -41,7 +41,7 @@ export function PrimaryButton({ className, ...props }: React.ComponentProps<'but
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-2 rounded-lg bg-[#7D6B3D] px-4 text-sm font-semibold text-[#F5F2E9] hover:bg-[#6A5A32] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none disabled:opacity-50',
+        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-2 rounded-lg bg-[#2F5D4A] px-4 text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none disabled:opacity-50',
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function SoftButton({ className, ...props }: React.ComponentProps<'button
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-1.5 rounded-lg border border-[#D6D0BE] bg-white px-3 text-sm font-medium text-[#2D2926] hover:bg-[#F5F2E9] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none disabled:opacity-45',
+        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-1.5 rounded-lg border border-[#DAD6C9] bg-white px-3 text-sm font-medium text-[#2D2926] hover:bg-[#F5F2E9] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none disabled:opacity-45',
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center rounded-lg text-[#5E5954] hover:bg-[#EDEAD8] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-[#7D6B3D] aria-pressed:text-white',
+        'inline-flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center rounded-lg text-[#5E5954] hover:bg-[#ECEAE1] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-[#2F5D4A] aria-pressed:text-white',
         className,
       )}
       {...props}
@@ -116,7 +116,7 @@ export function Segments<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-[#EDEAD8] p-1">
+    <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-[#ECEAE1] p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -125,7 +125,7 @@ export function Segments<T extends string>({
           aria-checked={value === o.value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className="flex-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-[#5E5954] focus-visible:ring-2 focus-visible:ring-[#7D6B3D]/50 focus-visible:outline-none aria-checked:bg-white aria-checked:text-[#2D2926] aria-checked:shadow-sm pointer-coarse:py-2.5"
+          className="flex-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-[#5E5954] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none aria-checked:bg-white aria-checked:text-[#2D2926] aria-checked:shadow-sm pointer-coarse:py-2.5"
         >
           {o.label}
         </button>
@@ -285,7 +285,7 @@ export function PersonChip({
     </>
   );
   const className =
-    'inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#D6D0BE] bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-[#2D2926] pointer-coarse:py-1.5 pointer-coarse:pl-1.5';
+    'inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#DAD6C9] bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-[#2D2926] pointer-coarse:py-1.5 pointer-coarse:pl-1.5';
   return onClick ? (
     <button type="button" onClick={onClick} className={cn(className, 'hover:bg-[#F5F2E9]')}>
       {content}
@@ -377,7 +377,7 @@ export function Modal({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         className={cn(
-          'max-h-[90svh] gap-4 overflow-y-auto rounded-2xl border-[#D6D0BE] bg-[#FBFAF5] p-5 sm:max-w-md',
+          'max-h-[90svh] gap-4 overflow-y-auto rounded-2xl border-[#DAD6C9] bg-[#FBFAF5] p-5 sm:max-w-md',
           className,
         )}
       >

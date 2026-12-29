@@ -88,7 +88,7 @@ export function FanChart({
             max={6}
             value={rings}
             onChange={(e) => setRings(+e.target.value)}
-            className="accent-[#7D6B3D]"
+            className="accent-[#2F5D4A]"
           />
           {rings}
         </label>
@@ -151,7 +151,7 @@ export function FanChart({
                   <title>{p ? `${name} ${years}` : 'Not known'}</title>
                   <path
                     d={`M ${point(inner, a)} L ${point(outer, a)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, a + step)} L ${point(inner, a + step)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, a)} Z`}
-                    fill={p ? accentOf(p.gender) : '#EDEAD8'}
+                    fill={p ? accentOf(p.gender) : '#ECEAE1'}
                     fillOpacity={p ? 0.16 + 0.04 * (g % 2) : 0.35}
                     stroke="#fff"
                     strokeWidth={2}

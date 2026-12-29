@@ -93,7 +93,7 @@ function InvitationPage() {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F5F2E9]">
-        <Loader2 className="size-8 animate-spin text-[#7D6B3D]" />
+        <Loader2 className="size-8 animate-spin text-[#2F5D4A]" />
       </div>
     );
   }
@@ -101,7 +101,7 @@ function InvitationPage() {
   if (declined) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F5F2E9] p-4">
-        <Card className="w-full max-w-md border-[#D6D0BE]">
+        <Card className="w-full max-w-md border-[#DAD6C9]">
           <CardContent className="flex flex-col items-center gap-4 py-8">
             <XCircleIcon className="size-12 text-gray-400" />
             <h2 className="font-['Playfair_Display'] text-xl font-semibold text-[#2D2926]">
@@ -116,10 +116,10 @@ function InvitationPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F5F2E9] p-4">
-      <Card className="w-full max-w-md border-[#D6D0BE]">
+      <Card className="w-full max-w-md border-[#DAD6C9]">
         <CardHeader className="text-center">
           <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-[#E8E4D8]">
-            <MailIcon className="size-6 text-[#7D6B3D]" />
+            <MailIcon className="size-6 text-[#2F5D4A]" />
           </div>
           <CardTitle className="font-['Playfair_Display'] text-xl text-[#2D2926]">
             Tree Invitation
@@ -145,7 +145,7 @@ function InvitationPage() {
             <Button
               onClick={handleAccept}
               disabled={responding}
-              className="bg-[#7D6B3D] hover:bg-[#6A5A32]"
+              className="bg-[#2F5D4A] hover:bg-[#264C3C]"
             >
               {responding && <Loader2 className="mr-2 size-4 animate-spin" />}
               Accept

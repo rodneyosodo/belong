@@ -125,12 +125,12 @@ function HomePage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search trees"
               aria-label="Search trees"
-              className="h-9 rounded-lg border border-[#D6D0BE] bg-[#F5F2E9] pr-4 pl-9 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782]"
+              className="h-9 rounded-lg border border-[#DAD6C9] bg-[#F5F2E9] pr-4 pl-9 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782]"
             />
           </div>
           <button
             onClick={() => restoreInput.current?.click()}
-            className="rounded-lg border border-[#D6D0BE] bg-white px-3 py-2 text-sm font-medium text-[#2D2926] hover:bg-[#F5F2E9]"
+            className="rounded-lg border border-[#DAD6C9] bg-white px-3 py-2 text-sm font-medium text-[#2D2926] hover:bg-[#F5F2E9]"
           >
             Restore<span className="max-sm:sr-only"> backup</span>
           </button>
@@ -148,7 +148,7 @@ function HomePage() {
           />
           <button
             onClick={() => setNewTreeOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-[#7D6B3D] px-4 py-2 text-sm font-medium text-[#F5F2E9] hover:bg-[#6A5A32]"
+            className="flex items-center gap-2 rounded-lg bg-[#2F5D4A] px-4 py-2 text-sm font-medium text-[#F5F2E9] hover:bg-[#264C3C]"
           >
             <PlusIcon className="size-4" />
             <span className="max-sm:sr-only">New Tree</span>
@@ -162,7 +162,7 @@ function HomePage() {
             return (
               <div
                 key={stat.label}
-                className="rounded-2xl border border-[#D6D0BE] bg-[#E8E4D8] p-3 shadow-sm md:p-5"
+                className="rounded-2xl border border-[#DAD6C9] bg-[#E8E4D8] p-3 shadow-sm md:p-5"
               >
                 <div className="flex items-start justify-between">
                   <div>
@@ -171,7 +171,7 @@ function HomePage() {
                     </p>
                     <p className="mt-1 text-xs text-[#5E5954] md:text-sm">{stat.label}</p>
                   </div>
-                  <Icon className="size-5 text-[#7D6B3D]/60 max-md:hidden" />
+                  <Icon className="size-5 text-[#2F5D4A]/60 max-md:hidden" />
                 </div>
               </div>
             );
@@ -184,7 +184,7 @@ function HomePage() {
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="rounded-2xl border border-[#D6D0BE] bg-[#E8E4D8] p-5 shadow-sm"
+                  className="rounded-2xl border border-[#DAD6C9] bg-[#E8E4D8] p-5 shadow-sm"
                 >
                   <Skeleton className="mb-2 h-8 w-16" />
                   <Skeleton className="h-4 w-28" />
@@ -195,7 +195,7 @@ function HomePage() {
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="overflow-hidden rounded-2xl border border-[#D6D0BE] bg-white shadow-sm"
+                  className="overflow-hidden rounded-2xl border border-[#DAD6C9] bg-white shadow-sm"
                 >
                   <Skeleton className="h-28 w-full rounded-none" />
                   <div className="space-y-3 p-4">
@@ -212,12 +212,12 @@ function HomePage() {
           </div>
         ) : allTrees.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-[#8C8782]">
-            <GitBranchIcon className="size-12 text-[#D6D0BE]" />
+            <GitBranchIcon className="size-12 text-[#DAD6C9]" />
             <p className="text-lg font-medium text-[#5E5954]">No family trees yet</p>
             <p className="text-sm">Create your first tree to get started</p>
             <button
               onClick={() => setNewTreeOpen(true)}
-              className="flex items-center gap-2 rounded-lg bg-[#7D6B3D] px-4 py-2 text-sm font-medium text-[#F5F2E9] hover:bg-[#6A5A32]"
+              className="flex items-center gap-2 rounded-lg bg-[#2F5D4A] px-4 py-2 text-sm font-medium text-[#F5F2E9] hover:bg-[#264C3C]"
             >
               <PlusIcon className="size-4" />
               New Tree
@@ -228,7 +228,7 @@ function HomePage() {
             {ownedTrees.filter(matches).map((tree) => (
               <div
                 key={tree.id}
-                className="group relative overflow-hidden rounded-2xl border border-[#D6D0BE] bg-white shadow-sm"
+                className="group relative overflow-hidden rounded-2xl border border-[#DAD6C9] bg-white shadow-sm"
               >
                 <a href={`/tree/${tree.id}`} className="block">
                   <div
@@ -243,7 +243,7 @@ function HomePage() {
                         : undefined
                     }
                   >
-                    {!tree.cover_image && <GitBranchIcon className="size-10 text-[#7D6B3D]" />}
+                    {!tree.cover_image && <GitBranchIcon className="size-10 text-[#2F5D4A]" />}
                   </div>
                   <div className="space-y-3 p-4">
                     <h3 className="font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
@@ -256,7 +256,7 @@ function HomePage() {
                     )}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-xs text-[#8C8782]">
-                        <UsersIcon className="size-3 text-[#7D6B3D]" />
+                        <UsersIcon className="size-3 text-[#2F5D4A]" />
                         <span>{tree.person_count ?? 0} people</span>
                       </div>
                       <span className="text-xs text-[#8C8782]">{timeAgo(tree.updated_at)}</span>
@@ -280,7 +280,7 @@ function HomePage() {
             {sharedTrees.filter(matches).map((tree) => (
               <div
                 key={tree.id}
-                className="overflow-hidden rounded-2xl border border-[#D6D0BE] bg-white shadow-sm"
+                className="overflow-hidden rounded-2xl border border-[#DAD6C9] bg-white shadow-sm"
               >
                 <a href={`/tree/${tree.id}`} className="block">
                   <div
@@ -295,7 +295,7 @@ function HomePage() {
                         : undefined
                     }
                   >
-                    {!tree.cover_image && <GitBranchIcon className="size-10 text-[#7D6B3D]" />}
+                    {!tree.cover_image && <GitBranchIcon className="size-10 text-[#2F5D4A]" />}
                   </div>
                   <div className="space-y-3 p-4">
                     <h3 className="font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
@@ -308,11 +308,11 @@ function HomePage() {
                     )}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-xs text-[#8C8782]">
-                        <UsersIcon className="size-3 text-[#7D6B3D]" />
+                        <UsersIcon className="size-3 text-[#2F5D4A]" />
                         <span>{tree.person_count ?? 0} people</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-[#E8E4D8] px-2 py-0.5 text-[10px] font-medium text-[#7D6B3D]">
+                        <span className="rounded-full bg-[#E8E4D8] px-2 py-0.5 text-[10px] font-medium text-[#2F5D4A]">
                           Shared
                         </span>
                         <span className="text-xs text-[#8C8782]">{timeAgo(tree.updated_at)}</span>

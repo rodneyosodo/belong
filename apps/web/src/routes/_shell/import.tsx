@@ -188,10 +188,10 @@ function ImportPage() {
       </header>
       <div className="flex flex-1 items-start justify-center p-6">
         <div className="w-full max-w-2xl space-y-4">
-          <Card className="border-[#D6D0BE] shadow-sm">
+          <Card className="border-[#DAD6C9] shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
-                <Upload className="size-4 text-[#7D6B3D]" />
+                <Upload className="size-4 text-[#2F5D4A]" />
                 Import GEDCOM
               </CardTitle>
               <CardDescription className="text-xs text-[#5E5954]">
@@ -208,7 +208,7 @@ function ImportPage() {
                     aria-label="Import into"
                     value={selectedTreeId}
                     onChange={(e) => setSelectedTreeId(e.target.value)}
-                    className="w-full rounded-lg border border-[#D6D0BE] bg-white px-3 py-2 text-sm text-[#2D2926] outline-none focus:border-[#7D6B3D]"
+                    className="w-full rounded-lg border border-[#DAD6C9] bg-white px-3 py-2 text-sm text-[#2D2926] outline-none focus:border-[#2F5D4A]"
                   >
                     {trees.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -221,7 +221,7 @@ function ImportPage() {
                     type="button"
                     onClick={handleCreateTree}
                     disabled={creating}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#D6D0BE] bg-[#F5F2E9] px-4 py-2 text-sm font-medium text-[#2D2926] hover:bg-white disabled:opacity-50"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#DAD6C9] bg-[#F5F2E9] px-4 py-2 text-sm font-medium text-[#2D2926] hover:bg-white disabled:opacity-50"
                   >
                     {creating ? (
                       <>
@@ -247,7 +247,7 @@ function ImportPage() {
                     e.preventDefault();
                     openFile(e.dataTransfer.files[0]);
                   }}
-                  className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[#D6D0BE] bg-white p-8 text-center transition-colors hover:border-[#7D6B3D]"
+                  className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[#DAD6C9] bg-white p-8 text-center transition-colors hover:border-[#2F5D4A]"
                 >
                   <FileText className="size-8 text-[#8C8782]" />
                   <div>
@@ -300,7 +300,7 @@ function ImportPage() {
           </Card>
 
           {parsed && (
-            <Card className="border-[#D6D0BE] shadow-sm">
+            <Card className="border-[#DAD6C9] shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base text-[#2D2926]">
                   {chosen.length} of {parsed.persons.length} people selected
@@ -331,7 +331,7 @@ function ImportPage() {
                     None
                   </SoftButton>
                 </div>
-                <ul className="max-h-96 divide-y divide-[#EDEAD8] overflow-y-auto">
+                <ul className="max-h-96 divide-y divide-[#ECEAE1] overflow-y-auto">
                   {visible.map(({ p, i }) => {
                     const row = rows[i];
                     if (!row) return null;
@@ -344,7 +344,7 @@ function ImportPage() {
                             type="checkbox"
                             checked={row.include}
                             onChange={(e) => setRow(i, { include: e.target.checked })}
-                            className="size-4 accent-[#7D6B3D]"
+                            className="size-4 accent-[#2F5D4A]"
                           />
                           <span>
                             <span className="font-medium text-[#2D2926]">{name}</span>{' '}
@@ -353,7 +353,7 @@ function ImportPage() {
                         </label>
                         <button
                           type="button"
-                          className="text-xs font-medium text-[#7D6B3D] hover:underline"
+                          className="text-xs font-medium text-[#2F5D4A] hover:underline"
                           onClick={() =>
                             setRows((r) => r.map((x, n) => ({ ...x, include: connected.has(n) })))
                           }

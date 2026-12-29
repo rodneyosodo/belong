@@ -123,7 +123,7 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-12">
-          <Loader2 className="size-6 animate-spin text-[#7D6B3D]" />
+          <Loader2 className="size-6 animate-spin text-[#2F5D4A]" />
         </CardContent>
       </Card>
     );

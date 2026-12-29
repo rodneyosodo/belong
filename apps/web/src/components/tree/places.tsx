@@ -40,7 +40,7 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
         </Empty>
       )}
       {places.map((place) => (
-        <article key={place.id} className="rounded-xl border border-[#D6D0BE] bg-white p-4 md:p-5">
+        <article key={place.id} className="rounded-xl border border-[#DAD6C9] bg-white p-4 md:p-5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <h3 className="font-semibold text-[#2D2926]">{place.name}</h3>

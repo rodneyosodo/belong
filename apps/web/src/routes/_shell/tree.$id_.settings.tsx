@@ -266,7 +266,7 @@ function TreeSettingsPage() {
                     checked={isPublic}
                     onChange={(e) => setIsPublic(e.target.checked)}
                     disabled={!isOwner}
-                    className="size-4 rounded border-[#D6D0BE]"
+                    className="size-4 rounded border-[#DAD6C9]"
                   />
                   <span className="text-sm text-[#8C8782]">
                     Allow anyone with the link to view this tree

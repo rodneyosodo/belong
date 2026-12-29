@@ -393,7 +393,7 @@ export function Canvas({
         <Background variant={BackgroundVariant.Dots} gap={26} size={1.5} color="#D3CEC0" />
         <Panel position="bottom-left" className="!m-3 flex flex-col items-start gap-2">
           {layers && (
-            <fieldset className="flex flex-col gap-1.5 rounded-xl border border-[#D6D0BE] bg-white p-3 text-sm shadow-md">
+            <fieldset className="flex flex-col gap-1.5 rounded-xl border border-[#DAD6C9] bg-white p-3 text-sm shadow-md">
               <legend className="sr-only">Show on cards</legend>
               {(['photos', 'dates', 'ages', 'clans', 'pets'] as const).map((key) => (
                 <label key={key} className="flex items-center gap-2 capitalize">
@@ -401,7 +401,7 @@ export function Canvas({
                     type="checkbox"
                     checked={show[key]}
                     onChange={(e) => setShow({ ...show, [key]: e.target.checked })}
-                    className="size-4 accent-[#7D6B3D]"
+                    className="size-4 accent-[#2F5D4A]"
                   />
                   {key}
                 </label>
@@ -424,7 +424,7 @@ export function Canvas({
             <IconButton label="Fit to screen" onClick={fit}>
               <MaximizeIcon className="size-4" />
             </IconButton>
-            <span className="mx-1 h-5 w-px bg-[#D6D0BE] max-md:hidden" />
+            <span className="mx-1 h-5 w-px bg-[#DAD6C9] max-md:hidden" />
             <IconButton
               label={selected ? 'Focus on this branch' : 'Select someone to focus on their branch'}
               className="max-md:hidden"
@@ -504,7 +504,7 @@ export function Canvas({
             zoomable
             className="!mb-[72px] !hidden overflow-hidden rounded-2xl border border-[#E3DED0] shadow-md md:!block"
             nodeColor={(n) => (n as PersonNode).data.color}
-            maskColor="rgba(237,234,216,.6)"
+            maskColor="rgba(236,234,225,.6)"
           />
         )}
       </ReactFlow>

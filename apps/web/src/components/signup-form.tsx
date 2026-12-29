@@ -18,7 +18,7 @@ function LeftPanel() {
       <div className="flex w-full max-w-[480px] flex-col gap-10">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#7D6B3D]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2F5D4A]">
               <LucideGitBranch className="size-6 text-[#F5F2E9]" />
             </div>
             <span className="font-['Playfair_Display'] text-[28px] font-semibold text-[#F5F2E9]">
@@ -47,7 +47,7 @@ function Feature({ icon: Icon, text }: { icon: React.ElementType; text: string }
   return (
     <div className="flex items-center gap-3">
       <div className="flex size-9 items-center justify-center rounded-lg bg-[#3D3531]">
-        <Icon className="size-[18px] text-[#7D6B3D]" />
+        <Icon className="size-[18px] text-[#2F5D4A]" />
       </div>
       <span className="text-sm text-[#A3A3A3]">{text}</span>
     </div>
@@ -71,7 +71,7 @@ function SsoSection() {
                 callbackURL: window.location.origin + nextPath(),
               })
             }
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#D6D0BE] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#EDEADE]"
+            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#DAD6C9] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#ECEAE1]"
           >
             <span className="text-base font-bold text-[#4285F4]">G</span>
             Continue with Google
@@ -86,7 +86,7 @@ function SsoSection() {
                 callbackURL: window.location.origin + nextPath(),
               })
             }
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#D6D0BE] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#EDEADE]"
+            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#DAD6C9] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#ECEAE1]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-[18px]">
               <path
@@ -99,9 +99,9 @@ function SsoSection() {
         )}
       </div>
       <div className="flex items-center gap-4">
-        <Separator className="flex-1 bg-[#D6D0BE]" />
+        <Separator className="flex-1 bg-[#DAD6C9]" />
         <span className="text-xs text-[#8C8782]">or</span>
-        <Separator className="flex-1 bg-[#D6D0BE]" />
+        <Separator className="flex-1 bg-[#DAD6C9]" />
       </div>
     </>
   );
@@ -171,7 +171,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="first-name"
                   placeholder="John"
                   required
-                  className="h-11 rounded-lg border-[#D6D0BE] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -183,7 +183,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="last-name"
                   placeholder="Doe"
                   required
-                  className="h-11 rounded-lg border-[#D6D0BE] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
                 />
               </div>
             </div>
@@ -197,7 +197,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                 type="email"
                 placeholder="m@example.com"
                 required
-                className="h-11 rounded-lg border-[#D6D0BE] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -210,7 +210,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  className="h-11 rounded-lg border-[#D6D0BE] bg-white px-3 pr-10 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 pr-10 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
                 />
                 <button
                   type="button"
@@ -231,7 +231,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
-                  className="h-11 rounded-lg border-[#D6D0BE] bg-white px-3 pr-10 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 pr-10 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
                 />
                 <button
                   type="button"
@@ -245,7 +245,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
             <Button
               type="submit"
               disabled={loading}
-              className="h-11 rounded-lg bg-[#7D6B3D] text-sm font-semibold text-[#F5F2E9] hover:bg-[#6A5A32]"
+              className="h-11 rounded-lg bg-[#2F5D4A] text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C]"
             >
               {loading && <Loader2 className="mr-2 size-4 animate-spin" />}
               Create account
@@ -254,7 +254,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
 
           <p className="text-center text-[13px] text-[#5E5954]">
             Already have an account?{' '}
-            <button type="button" className="font-semibold text-[#7D6B3D] hover:underline">
+            <button type="button" className="font-semibold text-[#2F5D4A] hover:underline">
               <Link to="/login" search={(prev) => prev}>
                 Sign in
               </Link>

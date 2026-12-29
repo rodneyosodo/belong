@@ -133,7 +133,7 @@ export function Chat({
         panelClass(floating),
       )}
     >
-      <header className="flex items-center justify-between border-b border-[#EDEAD8] p-4">
+      <header className="flex items-center justify-between border-b border-[#ECEAE1] p-4">
         <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">Family</h2>
         <IconButton label="Close" onClick={onClose}>
           <XIcon className="size-4" />
@@ -178,7 +178,7 @@ export function Chat({
                 <p
                   className={cn(
                     'rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap',
-                    mine ? 'bg-[#7D6B3D] text-white' : 'border border-[#D6D0BE] bg-white',
+                    mine ? 'bg-[#2F5D4A] text-white' : 'border border-[#DAD6C9] bg-white',
                   )}
                 >
                   {withMentions(m.body)}
@@ -194,7 +194,7 @@ export function Chat({
                         aria-pressed={!!me && who.includes(me.id)}
                         onClick={() => act(() => messageApi.react(treeId, m.id, emoji))}
                         className={cn(
-                          'rounded-full px-1.5 py-0.5 text-xs hover:bg-[#EDEAD8] aria-pressed:bg-[#EDEAD8]',
+                          'rounded-full px-1.5 py-0.5 text-xs hover:bg-[#ECEAE1] aria-pressed:bg-[#ECEAE1]',
                           who.length === 0 &&
                             'md:opacity-0 md:group-focus-within:opacity-60 md:group-hover:opacity-60',
                         )}
@@ -223,7 +223,7 @@ export function Chat({
       </div>
       <form
         hidden={tab !== 'chat'}
-        className="relative flex gap-2 border-t border-[#EDEAD8] p-3 [[hidden]]:hidden"
+        className="relative flex gap-2 border-t border-[#ECEAE1] p-3 [[hidden]]:hidden"
         onSubmit={async (e) => {
           e.preventDefault();
           const body = draft.trim();
@@ -231,7 +231,7 @@ export function Chat({
         }}
       >
         {suggestions.length > 0 && (
-          <ul className="absolute bottom-full left-3 mb-1 overflow-hidden rounded-lg border border-[#D6D0BE] bg-white shadow-lg">
+          <ul className="absolute bottom-full left-3 mb-1 overflow-hidden rounded-lg border border-[#DAD6C9] bg-white shadow-lg">
             {suggestions.map((m) => (
               <li key={m.id}>
                 <button

@@ -127,7 +127,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
               style={{ aspectRatio: `${paper.w} / ${paper.h}` }}
             >
               <div
-                className="absolute overflow-hidden outline-1 outline-[#D6D0BE] outline-dashed"
+                className="absolute overflow-hidden outline-1 outline-[#DAD6C9] outline-dashed"
                 style={{
                   inset: `${(setup.margin / paper.h) * 100}% ${(setup.margin / paper.w) * 100}%`,
                 }}
@@ -150,7 +150,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="flex max-h-[55svh] w-full flex-col border-l border-[#D6D0BE] bg-[#FBFAF5] md:max-h-none md:w-80">
+      <div className="flex max-h-[55svh] w-full flex-col border-l border-[#DAD6C9] bg-[#FBFAF5] md:max-h-none md:w-80">
         <header className="flex items-center justify-between p-4 pb-2">
           <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">
             Print and export
@@ -228,7 +228,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
                   type="checkbox"
                   checked={show[key]}
                   onChange={(e) => setShow({ ...show, [key]: e.target.checked })}
-                  className="size-4 accent-[#7D6B3D]"
+                  className="size-4 accent-[#2F5D4A]"
                 />
                 {key}
               </label>
@@ -260,7 +260,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
             </ul>
           </details>
         </div>
-        <div className="grid grid-cols-2 gap-2 border-t border-[#D6D0BE] p-4">
+        <div className="grid grid-cols-2 gap-2 border-t border-[#DAD6C9] p-4">
           <PrimaryButton
             disabled={!!busy || !scene.body}
             onClick={() =>
