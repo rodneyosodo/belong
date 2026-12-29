@@ -17,7 +17,7 @@ const transporter = hasSmtpConfig
   ? nodemailer.createTransport({
       host: smtpHost,
       port: parseInt(Bun.env.BELONG_SMTP_PORT as string) || 465,
-      secure: (Bun.env.BELONG_SMTP_PORT as string) === '465' || true,
+      secure: (Bun.env.BELONG_SMTP_PORT || '465') === '465',
       auth: { user: smtpUser, pass: smtpPass },
     })
   : null;
@@ -36,7 +36,7 @@ if (githubId && githubSecret) {
   socialProviders.github = { clientId: githubId, clientSecret: githubSecret };
 }
 
-const frontendUrl = (Bun.env.BELONG_FRONTEND_URL as string) || 'http://localhost:5091';
+export const frontendUrl = (Bun.env.BELONG_FRONTEND_URL as string) || 'http://localhost:5091';
 
 export const auth = betterAuth({
   baseURL: (Bun.env.BETTER_AUTH_URL as string) || 'http://localhost:5090',
@@ -81,7 +81,24 @@ export const auth = betterAuth({
   },
   plugins: [
     username(),
-    anonymous(),
+    anonymous({
+      // A guest who signs up keeps the trees they started. The guest user is deleted afterwards.
+      onLinkAccount: async ({ anonymousUser, newUser }) => {
+        const ids = [newUser.user.id, anonymousUser.user.id];
+        await pool.query(`UPDATE member SET "userId" = $1 WHERE "userId" = $2`, ids);
+        for (const table of [
+          'memories',
+          'persons',
+          'places',
+          'media',
+          'person_history',
+          'person_merges',
+        ]) {
+          await pool.query(`UPDATE ${table} SET created_by = $1 WHERE created_by = $2`, ids);
+        }
+        await pool.query(`UPDATE messages SET user_id = $1 WHERE user_id = $2`, ids);
+      },
+    }),
     bearer(),
     organization({
       schema: {

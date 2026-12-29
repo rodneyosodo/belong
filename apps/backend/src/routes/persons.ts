@@ -1,670 +1,434 @@
 import { Elysia } from 'elysia';
 
-import { auth } from '../lib/auth';
-import { pool } from '../lib/db';
+import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
+import { pool, transaction } from '../lib/db';
+import { diffPerson, recordHistory, recordRelationship, type Db } from '../lib/history';
 
-async function getSession(context: { request: { headers: Headers } }) {
-  return auth.api.getSession({ headers: context.request.headers });
-}
+export const toPerson = (r: any) => ({
+  id: r.id,
+  tree_id: r.organization_id,
+  first_name: r.first_name,
+  last_name: r.last_name,
+  gender: r.gender,
+  date_of_birth: r.birth_date,
+  date_of_death: r.death_date,
+  bio: r.bio,
+  avatar_url: r.avatar_url,
+  is_deceased: r.is_deceased,
+  metadata: r.metadata,
+  created_at: r.created_at,
+  updated_at: r.updated_at,
+});
 
-async function checkAccess(
-  context: { request: { headers: Headers } },
-  organizationId: string,
-  requireWrite: boolean,
-) {
-  const session = await getSession(context);
+export const toRelationship = (r: any) => ({
+  id: r.id,
+  tree_id: r.organization_id,
+  person_a_id: r.person_a_id,
+  person_b_id: r.person_b_id,
+  type: r.type,
+  metadata: r.metadata,
+  created_at: r.created_at,
+});
 
-  if (session?.user?.id) {
-    const org = await auth.api.getFullOrganization({
-      query: { organizationId },
-      headers: context.request.headers,
-    });
-    if (!org) return null;
+export const PERSON_COLUMNS = {
+  first_name: 'first_name',
+  last_name: 'last_name',
+  gender: 'gender',
+  date_of_birth: 'birth_date',
+  date_of_death: 'death_date',
+  bio: 'bio',
+  avatar_url: 'avatar_url',
+  is_deceased: 'is_deceased',
+  metadata: 'metadata',
+};
 
-    const isMember = (org as any).members?.some((m: any) => m.userId === session.user!.id);
-    if (!isMember && !(org as any).isPublic) return null;
+// In every one of these, person_a is the parent and person_b the child.
+export const BIRTH_TYPES = ['parent', 'child'];
+export const LINEAGE_TYPES = [
+  ...BIRTH_TYPES,
+  'adopted',
+  'adopted-parent',
+  'step-parent',
+  'step-child',
+];
+export const RELATIONSHIP_TYPES = [...LINEAGE_TYPES, 'spouse', 'sibling', 'half-sibling'];
 
-    return { session, org, isMember };
-  }
-
-  if (requireWrite) return null;
-
-  const { rows } = await pool.query(`SELECT "isPublic" FROM organization WHERE id = $1`, [
-    organizationId,
-  ]);
-  if (rows.length === 0 || !rows[0].isPublic) return null;
-
-  return { session: null, org: null, isMember: false };
-}
-
-async function fetchPersonById(db: any, personId: string) {
+export async function isAncestor(treeId: string, ancestor: string, of: string, db: Db = pool) {
   const { rows } = await db.query(
-    `SELECT id, organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_at, updated_at FROM persons WHERE id = $1`,
-    [personId],
+    `WITH RECURSIVE up(id) AS (
+       SELECT $2::uuid
+       UNION
+       SELECT r.person_a_id FROM relationships r JOIN up ON r.person_b_id = up.id
+       WHERE r.organization_id = $1 AND r.type = ANY($4) AND r.deleted_at IS NULL
+     ) SELECT 1 FROM up WHERE id = $3 LIMIT 1`,
+    [treeId, of, ancestor, LINEAGE_TYPES],
   );
-  if (rows.length === 0) return null;
-  const r = rows[0];
-  return {
-    id: r.id,
-    tree_id: r.organization_id,
-    first_name: r.first_name,
-    last_name: r.last_name,
-    gender: r.gender,
-    date_of_birth: r.birth_date,
-    date_of_death: r.death_date,
-    bio: r.bio,
-    avatar_url: r.avatar_url,
-    is_deceased: r.is_deceased,
-    metadata: r.metadata,
-    created_at: r.created_at,
-    updated_at: r.updated_at,
-  };
+  return rows.length > 0;
 }
 
-export const personRoutes = new Elysia({ prefix: '/api/trees' })
-  .get('/:id/persons', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const result = await checkAccess(context, treeId, false);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
+async function checkRelationship(treeId: string, a: string, b: string, type: string) {
+  const { rows } = await pool.query(
+    `SELECT type FROM relationships WHERE organization_id = $1 AND deleted_at IS NULL
+     AND ((person_a_id = $2 AND person_b_id = $3) OR (person_a_id = $3 AND person_b_id = $2))`,
+    [treeId, a, b],
+  );
+  if (rows.length > 0) throw new HttpError(409, 'These two people are already connected');
 
+  if (LINEAGE_TYPES.includes(type) && (await isAncestor(treeId, b, a))) {
+    throw new HttpError(400, 'A descendant cannot also be a parent');
+  }
+  if (type === 'spouse' && ((await isAncestor(treeId, a, b)) || (await isAncestor(treeId, b, a)))) {
+    throw new HttpError(400, 'Cannot create a spouse relationship with a descendant');
+  }
+  if (BIRTH_TYPES.includes(type)) {
+    const { rows: parents } = await pool.query(
+      `SELECT count(*)::int AS n FROM relationships r JOIN persons p ON p.id = r.person_a_id
+       WHERE r.organization_id = $1 AND r.person_b_id = $2 AND r.type = ANY($3)
+       AND r.deleted_at IS NULL AND p.deleted_at IS NULL`,
+      [treeId, b, BIRTH_TYPES],
+    );
+    if (parents[0].n >= 2) throw new HttpError(409, 'This person already has two birth parents');
+  }
+}
+
+const uuidParam = (id: string) => {
+  if (!isUuid(id)) throw new HttpError(404, 'Not found');
+  return id;
+};
+
+export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
+  .get('/persons', async (context) => {
+    const treeId = context.params.id;
+    await requireTree(context, treeId, 'read');
     const { rows } = await pool.query(
-      `SELECT id, organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_at, updated_at FROM persons WHERE organization_id = $1`,
+      `SELECT * FROM persons WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`,
       [treeId],
     );
-
-    return rows.map((r: any) => ({
-      id: r.id,
-      tree_id: r.organization_id,
-      first_name: r.first_name,
-      last_name: r.last_name,
-      gender: r.gender,
-      date_of_birth: r.birth_date,
-      date_of_death: r.death_date,
-      bio: r.bio,
-      avatar_url: r.avatar_url,
-      is_deceased: r.is_deceased,
-      metadata: r.metadata,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-    }));
+    return rows.map(toPerson);
   })
-  .post('/:id/persons', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const result = await checkAccess(context, treeId, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const body = context.body as {
-      first_name?: string;
-      last_name?: string;
-      gender?: string;
-      date_of_birth?: string;
-      date_of_death?: string;
-      bio?: string;
-      avatar_url?: string;
-      is_deceased?: boolean;
-      metadata?: any;
-    };
-
+  .post('/persons', async (context) => {
+    const treeId = context.params.id;
+    const { user } = await requireTree(context, treeId, 'write');
+    const body = (context.body ?? {}) as Record<string, any>;
     const { rows } = await pool.query(
-      `INSERT INTO persons (organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      `INSERT INTO persons (organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
       [
         treeId,
-        body.first_name ?? '',
-        body.last_name ?? '',
-        body.gender ?? '',
-        body.date_of_birth ?? '',
-        body.date_of_death ?? '',
-        body.bio ?? '',
-        body.avatar_url ?? '',
-        body.is_deceased ?? false,
+        str(body.first_name, 200),
+        str(body.last_name, 200),
+        str(body.gender, 20),
+        str(body.date_of_birth, 60),
+        str(body.date_of_death, 60),
+        str(body.bio),
+        str(body.avatar_url, 8_000_000),
+        !!body.is_deceased || !!body.date_of_death,
         JSON.stringify(body.metadata ?? {}),
+        user!.id,
       ],
     );
-
-    const r = rows[0];
-    return {
-      id: r.id,
-      tree_id: r.organization_id,
-      first_name: r.first_name,
-      last_name: r.last_name,
-      gender: r.gender,
-      date_of_birth: r.birth_date,
-      date_of_death: r.death_date,
-      bio: r.bio,
-      avatar_url: r.avatar_url,
-      is_deceased: r.is_deceased,
-      metadata: r.metadata,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-    };
+    return toPerson(rows[0]);
   })
-  .put('/:id/persons/:personId', async (context) => {
-    const { id: treeId, personId } = context.params as { id: string; personId: string };
-    const result = await checkAccess(context, treeId, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const body = context.body as {
-      first_name?: string;
-      last_name?: string;
-      gender?: string;
-      date_of_birth?: string;
-      date_of_death?: string;
-      bio?: string;
-      avatar_url?: string;
-      is_deceased?: boolean;
-      metadata?: any;
-    };
-
-    const sets: string[] = [];
-    const values: any[] = [];
-    let idx = 1;
-
-    for (const [key, col] of Object.entries({
-      first_name: 'first_name',
-      last_name: 'last_name',
-      gender: 'gender',
-      date_of_birth: 'birth_date',
-      date_of_death: 'death_date',
-      bio: 'bio',
-      avatar_url: 'avatar_url',
-      is_deceased: 'is_deceased',
-    })) {
-      if ((body as any)[key] !== undefined) {
-        sets.push(`${col} = $${idx++}`);
-        values.push((body as any)[key]);
+  .put('/persons/:personId', async (context) => {
+    const { id: treeId, personId } = context.params;
+    const { user } = await requireTree(context, treeId, 'write');
+    const { sets, values } = patch(context.body as Record<string, unknown>, PERSON_COLUMNS);
+    return transaction(async (db) => {
+      const before = await db.query(
+        `SELECT * FROM persons WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+        [uuidParam(personId), treeId],
+      );
+      if (before.rows.length === 0) throw new HttpError(404, 'Person not found');
+      const { rows } = await db.query(
+        `UPDATE persons SET ${sets}, updated_at = now() WHERE id = $${values.length + 1} RETURNING *`,
+        [...values, personId],
+      );
+      const changes = diffPerson(before.rows[0], rows[0]);
+      if (Object.keys(changes).length > 0) {
+        await recordHistory(db, { treeId, userId: user!.id, personId, action: 'edited', changes });
       }
-    }
-
-    if (body.metadata !== undefined) {
-      sets.push(`metadata = $${idx++}`);
-      values.push(JSON.stringify(body.metadata));
-    }
-
-    if (sets.length === 0) {
-      context.set.status = 400;
-      return { error: 'No fields to update' };
-    }
-
-    sets.push(`updated_at = CURRENT_TIMESTAMP`);
-    values.push(personId, treeId);
-
-    const { rows } = await pool.query(
-      `UPDATE persons SET ${sets.join(', ')} WHERE id = $${idx++} AND organization_id = $${idx++} RETURNING *`,
-      values,
-    );
-
-    if (rows.length === 0) {
-      context.set.status = 404;
-      return { error: 'Person not found' };
-    }
-
-    const r = rows[0];
-    return {
-      id: r.id,
-      tree_id: r.organization_id,
-      first_name: r.first_name,
-      last_name: r.last_name,
-      gender: r.gender,
-      date_of_birth: r.birth_date,
-      date_of_death: r.death_date,
-      bio: r.bio,
-      avatar_url: r.avatar_url,
-      is_deceased: r.is_deceased,
-      metadata: r.metadata,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-    };
+      return toPerson(rows[0]);
+    });
   })
-  .delete('/:id/persons/:personId', async (context) => {
-    const { id: treeId, personId } = context.params as { id: string; personId: string };
-    const result = await checkAccess(context, treeId, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    await pool.query(`DELETE FROM persons WHERE id = $1 AND organization_id = $2`, [
-      personId,
-      treeId,
-    ]);
-
+  .delete('/persons/:personId', async (context) => {
+    const { id: treeId, personId } = context.params;
+    const { user } = await requireTree(context, treeId, 'write');
+    await setDeleted('persons', treeId, personId, true, user!.id);
     return { success: true };
   })
-  .get('/:id/relationships', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const result = await checkAccess(context, treeId, false);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
+  .post('/persons/:personId/restore', async (context) => {
+    const { id: treeId, personId } = context.params;
+    const { user } = await requireTree(context, treeId, 'write');
+    await setDeleted('persons', treeId, personId, false, user!.id);
+    return { success: true };
+  })
+  .get('/relationships', async (context) => {
+    const treeId = context.params.id;
+    await requireTree(context, treeId, 'read');
     const { rows } = await pool.query(
-      `SELECT id, organization_id, person_a_id, person_b_id, type, metadata, created_at FROM relationships WHERE organization_id = $1`,
+      `SELECT r.* FROM relationships r
+       JOIN persons a ON a.id = r.person_a_id AND a.deleted_at IS NULL
+       JOIN persons b ON b.id = r.person_b_id AND b.deleted_at IS NULL
+       WHERE r.organization_id = $1 AND r.deleted_at IS NULL ORDER BY r.created_at, r.id`,
       [treeId],
     );
-
-    return rows.map((r: any) => ({
-      id: r.id,
-      tree_id: r.organization_id,
-      person_a_id: r.person_a_id,
-      person_b_id: r.person_b_id,
-      type: r.type,
-      metadata: r.metadata,
-      created_at: r.created_at,
-    }));
+    return rows.map(toRelationship);
   })
-  .post('/:id/relationships', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const result = await checkAccess(context, treeId, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
+  .post('/relationships', async (context) => {
+    const treeId = context.params.id;
+    const { user } = await requireTree(context, treeId, 'write');
+    const body = (context.body ?? {}) as Record<string, any>;
+    const { person_a_id: a, person_b_id: b, type } = body;
+    if (!RELATIONSHIP_TYPES.includes(type)) {
+      throw new HttpError(
+        400,
+        `Invalid relationship type. Must be one of: ${RELATIONSHIP_TYPES.join(', ')}`,
+      );
     }
-
-    const body = context.body as {
-      person_a_id: string;
-      person_b_id: string;
-      type: string;
-      metadata?: any;
-    };
-
-    if (!body.person_a_id || !body.person_b_id || !body.type) {
-      context.set.status = 400;
-      return { error: 'person_a_id, person_b_id, and type are required' };
-    }
-
-    const VALID_TYPES = [
-      'parent',
-      'child',
-      'spouse',
-      'sibling',
-      'adopted',
-      'adopted-parent',
-      'step-parent',
-      'step-child',
-      'half-sibling',
-    ];
-    if (!VALID_TYPES.includes(body.type)) {
-      context.set.status = 400;
-      return { error: `Invalid relationship type. Must be one of: ${VALID_TYPES.join(', ')}` };
-    }
-
-    if (body.person_a_id === body.person_b_id) {
-      context.set.status = 400;
-      return { error: 'Cannot create a relationship between a person and themselves' };
-    }
-
-    const { rows: existing } = await pool.query(
-      `SELECT id, type FROM relationships WHERE organization_id = $1 AND ((person_a_id = $2 AND person_b_id = $3) OR (person_a_id = $3 AND person_b_id = $2))`,
-      [treeId, body.person_a_id, body.person_b_id],
-    );
-
-    if (existing.length > 0) {
-      const types = existing.map((r: any) => r.type);
-      if (types.includes(body.type)) {
-        context.set.status = 409;
-        return { error: `A '${body.type}' relationship already exists between these persons` };
-      }
-      if (body.type === 'spouse' && types.some((t: string) => t === 'spouse')) {
-        context.set.status = 409;
-        return { error: 'These persons are already spouses' };
-      }
-      if (
-        (body.type === 'parent' || body.type === 'child') &&
-        types.some(
-          (t: string) =>
-            t === 'parent' ||
-            t === 'child' ||
-            t === 'adopted' ||
-            t === 'step-parent' ||
-            t === 'step-child',
-        )
-      ) {
-        context.set.status = 409;
-        return { error: 'A parent-child relationship already exists between these persons' };
-      }
-    }
-
-    const { rows: aRels } = await pool.query(
-      `SELECT person_b_id FROM relationships WHERE organization_id = $1 AND person_a_id = $2 AND type = 'parent'`,
-      [treeId, body.person_a_id],
-    );
-
-    if (body.type === 'spouse') {
-      const descOfA = new Set<string>();
-      const collectDesc = async (pid: string) => {
-        const { rows: children } = await pool.query(
-          `SELECT person_b_id FROM relationships WHERE organization_id = $1 AND person_a_id = $2 AND type IN ('child', 'adopted', 'step-child')`,
-          [treeId, pid],
-        );
-        for (const c of children) {
-          if (!descOfA.has(c.person_b_id)) {
-            descOfA.add(c.person_b_id);
-            await collectDesc(c.person_b_id);
-          }
-        }
-      };
-      await collectDesc(body.person_a_id);
-
-      if (descOfA.has(body.person_b_id)) {
-        context.set.status = 400;
-        return { error: 'Cannot create a spouse relationship with a descendant' };
-      }
-    }
-
-    if (body.type === 'parent') {
-      if (aRels.some((r: any) => r.person_b_id === body.person_b_id)) {
-        context.set.status = 400;
-        return { error: 'Cannot be a parent of oneself' };
-      }
-    }
-
+    if (a === b) throw new HttpError(400, 'A person cannot be related to themselves');
+    await requirePeople(treeId, [a, b]);
+    await checkRelationship(treeId, a, b, type);
     const { rows } = await pool.query(
       `INSERT INTO relationships (organization_id, person_a_id, person_b_id, type, metadata) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [treeId, body.person_a_id, body.person_b_id, body.type, JSON.stringify(body.metadata ?? {})],
+      [treeId, a, b, type, JSON.stringify(body.metadata ?? {})],
     );
-
-    const r = rows[0];
-    return {
-      id: r.id,
-      tree_id: r.organization_id,
-      person_a_id: r.person_a_id,
-      person_b_id: r.person_b_id,
-      type: r.type,
-      metadata: r.metadata,
-      created_at: r.created_at,
-    };
+    await recordRelationship(pool, rows[0], user!.id, 'connected');
+    return toRelationship(rows[0]);
   })
-  .delete('/:id/relationships/:relationshipId', async (context) => {
-    const { id: treeId, relationshipId } = context.params as { id: string; relationshipId: string };
-    const result = await checkAccess(context, treeId, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    await pool.query(`DELETE FROM relationships WHERE id = $1 AND organization_id = $2`, [
-      relationshipId,
-      treeId,
-    ]);
-
+  .put('/relationships/:relationshipId', async (context) => {
+    const { id: treeId, relationshipId } = context.params;
+    const { user } = await requireTree(context, treeId, 'write');
+    const { sets, values } = patch(context.body as Record<string, unknown>, {
+      metadata: 'metadata',
+    });
+    const { rows } = await pool.query(
+      `UPDATE relationships SET ${sets} WHERE id = $2 AND organization_id = $3 AND deleted_at IS NULL RETURNING *`,
+      [...values, uuidParam(relationshipId), treeId],
+    );
+    if (rows.length === 0) throw new HttpError(404, 'Relationship not found');
+    const { metadata } = context.body as { metadata: Record<string, unknown> };
+    await recordRelationship(pool, rows[0], user!.id, 'relationship', { metadata });
+    return toRelationship(rows[0]);
+  })
+  .delete('/relationships/:relationshipId', async (context) => {
+    const { id: treeId, relationshipId } = context.params;
+    const { user } = await requireTree(context, treeId, 'write');
+    await setDeleted('relationships', treeId, relationshipId, true, user!.id);
     return { success: true };
   })
-  .post('/:id/import', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const result = await checkAccess(context, treeId, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
+  .post('/relationships/:relationshipId/restore', async (context) => {
+    const { id: treeId, relationshipId } = context.params;
+    const { user } = await requireTree(context, treeId, 'write');
+    await setDeleted('relationships', treeId, relationshipId, false, user!.id);
+    return { success: true };
+  })
+  .post('/import', async (context) => {
+    const treeId = context.params.id;
+    const { user } = await requireTree(context, treeId, 'write');
+    return importPeople(treeId, user!.id, context.body as ImportBody);
+  })
+  .delete('/imports/:importId', async (context) => {
+    const { id: treeId, importId } = context.params;
+    await requireTree(context, treeId, 'write');
+    await undoImport(treeId, uuidParam(importId));
+    return { success: true };
+  });
+
+async function setDeleted(
+  table: 'persons' | 'relationships',
+  treeId: string,
+  id: string,
+  deleted: boolean,
+  userId: string,
+) {
+  await transaction(async (db) => {
+    const { rows } = await db.query(
+      `SELECT * FROM ${table} WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+      [uuidParam(id), treeId],
+    );
+    const row = rows[0];
+    if (!row) throw new HttpError(404, 'Not found');
+    if (!!row.deleted_at === deleted) return;
+    if (table === 'persons' && !deleted) {
+      // Their relatives and memories now belong to whoever they were merged into.
+      const merged = await db.query(
+        `SELECT 1 FROM person_merges WHERE removed_id = $1 AND undone_at IS NULL`,
+        [id],
+      );
+      if (merged.rows.length > 0)
+        throw new HttpError(409, 'This person was merged. Undo the merge');
     }
-
-    const body = context.body as {
-      persons: {
-        first_name: string;
-        last_name: string;
-        gender: string;
-        date_of_birth: string;
-        date_of_death: string;
-        metadata?: any;
-      }[];
-      relationships: { person_a_id: number; person_b_id: number; type: string }[];
-    };
-
-    if (!body.persons?.length) {
-      context.set.status = 400;
-      return { error: 'No persons to import' };
-    }
-
-    const client = await pool.connect();
-    try {
-      await client.query('begin');
-
-      const personIds: string[] = [];
-      for (const p of body.persons) {
-        const { rows } = await client.query(
-          `INSERT INTO persons (organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-          [
-            treeId,
-            p.first_name ?? '',
-            p.last_name ?? '',
-            p.gender ?? '',
-            p.date_of_birth ?? '',
-            p.date_of_death ?? '',
-            '',
-            '',
-            !!p.date_of_death,
-            JSON.stringify(p.metadata ?? {}),
-          ],
-        );
-        personIds.push(rows[0].id);
-      }
-
-      for (const r of body.relationships) {
-        const aIdx = r.person_a_id;
-        const bIdx = r.person_b_id;
-        if (aIdx < 0 || aIdx >= personIds.length || bIdx < 0 || bIdx >= personIds.length) continue;
-        await client.query(
-          `INSERT INTO relationships (organization_id, person_a_id, person_b_id, type, metadata) VALUES ($1, $2, $3, $4, $5)`,
-          [treeId, personIds[aIdx], personIds[bIdx], r.type, JSON.stringify({})],
-        );
-      }
-
-      await client.query('commit');
-      return { success: true, person_count: personIds.length };
-    } catch (err) {
-      await client.query('rollback').catch(() => {});
-      throw err;
-    } finally {
-      client.release();
+    await db.query(`UPDATE ${table} SET deleted_at = ${deleted ? 'now()' : 'NULL'} WHERE id = $1`, [
+      id,
+    ]);
+    if (table === 'persons') {
+      const action = deleted ? 'removed' : 'restored';
+      await recordHistory(db, { treeId, userId, personId: id, action });
+    } else {
+      await recordRelationship(db, row, userId, deleted ? 'disconnected' : 'connected');
     }
   });
+}
+
+type ImportBody = {
+  persons: {
+    /** Fill the gaps of this person instead of adding a new one. */
+    existing_id?: string;
+    first_name?: string;
+    last_name?: string;
+    gender?: string;
+    date_of_birth?: string;
+    date_of_death?: string;
+    is_deceased?: boolean;
+    metadata?: Record<string, unknown>;
+  }[];
+  /** person_a_id and person_b_id are indexes into `persons`. */
+  relationships: {
+    person_a_id: number;
+    person_b_id: number;
+    type: string;
+    metadata?: Record<string, unknown>;
+  }[];
+};
+
+const FILLABLE = ['first_name', 'last_name', 'gender', 'birth_date', 'death_date'] as const;
+
+async function importPeople(treeId: string, userId: string, body: ImportBody) {
+  if (!body?.persons?.length) throw new HttpError(400, 'No persons to import');
+  const relationships = body.relationships ?? [];
+  for (const r of relationships) {
+    if (!RELATIONSHIP_TYPES.includes(r.type)) {
+      throw new HttpError(400, `Invalid relationship type: ${r.type}`);
+    }
+    if (!body.persons[r.person_a_id] || !body.persons[r.person_b_id]) {
+      throw new HttpError(400, 'A relationship refers to a person that is not in the import');
+    }
+  }
+  const existing = body.persons.flatMap((p) => (p.existing_id ? [p.existing_id] : []));
+  await requirePeople(treeId, existing);
+
+  return transaction(async (db) => {
+    const importId = crypto.randomUUID();
+    const ids = body.persons.map((p) => p.existing_id ?? crypto.randomUUID());
+    const rows = body.persons.map((p, i) => ({
+      id: ids[i],
+      first_name: str(p.first_name, 200),
+      last_name: str(p.last_name, 200),
+      gender: str(p.gender, 20),
+      birth_date: str(p.date_of_birth, 60),
+      death_date: str(p.date_of_death, 60),
+      is_deceased: !!p.is_deceased || !!p.date_of_death,
+      metadata: p.metadata ?? {},
+    }));
+
+    const added = rows.filter((_, i) => !body.persons[i].existing_id);
+    await db.query(
+      `INSERT INTO persons (id, organization_id, import_id, created_by, first_name, last_name, gender, birth_date, death_date, is_deceased, metadata)
+       SELECT id, $1, $2, $4, first_name, last_name, gender, birth_date, death_date, is_deceased, metadata
+       FROM jsonb_to_recordset($3::jsonb) AS t(id uuid, first_name text, last_name text, gender text, birth_date text, death_date text, is_deceased boolean, metadata jsonb)`,
+      [treeId, importId, JSON.stringify(added), userId],
+    );
+
+    // Remember which fields were empty, so undoing the import can empty them again.
+    const filled: { id: string; columns: string[]; keys: string[]; deceased: boolean }[] = [];
+    for (const row of rows.filter((_, i) => body.persons[i].existing_id)) {
+      const { rows: found } = await db.query(`SELECT * FROM persons WHERE id = $1 FOR UPDATE`, [
+        row.id,
+      ]);
+      const current = found[0];
+      const columns = FILLABLE.filter((c) => !current[c] && row[c]);
+      const keys = Object.keys(row.metadata).filter((k) => !current.metadata[k] && row.metadata[k]);
+      const deceased = row.is_deceased && !current.is_deceased;
+      if (columns.length + keys.length === 0 && !deceased) continue;
+      filled.push({ id: row.id, columns, keys, deceased });
+      const extra = Object.fromEntries(keys.map((k) => [k, row.metadata[k]]));
+      const updated = await db.query(
+        `UPDATE persons SET ${columns.map((c, i) => `${c} = $${i + 4}, `).join('')}
+         metadata = metadata || $2::jsonb, is_deceased = is_deceased OR $3, updated_at = now() WHERE id = $1 RETURNING *`,
+        [row.id, JSON.stringify(extra), deceased, ...columns.map((c) => row[c])],
+      );
+      await recordHistory(db, {
+        treeId,
+        userId,
+        personId: row.id,
+        action: 'edited',
+        changes: diffPerson(current, updated.rows[0]),
+        ref: importId,
+      });
+    }
+
+    const { rowCount } = await db.query(
+      `INSERT INTO relationships (organization_id, import_id, person_a_id, person_b_id, type, metadata)
+       SELECT DISTINCT ON (least(a, b), greatest(a, b)) $1, $2::uuid, a, b, type, metadata
+       FROM jsonb_to_recordset($3::jsonb) AS t(a uuid, b uuid, type text, metadata jsonb)
+       WHERE a <> b AND NOT EXISTS (
+         SELECT 1 FROM relationships r WHERE r.organization_id = $1 AND r.deleted_at IS NULL
+         AND ((r.person_a_id = a AND r.person_b_id = b) OR (r.person_a_id = b AND r.person_b_id = a)))`,
+      [
+        treeId,
+        importId,
+        JSON.stringify(
+          relationships.map((r) => ({
+            a: ids[r.person_a_id],
+            b: ids[r.person_b_id],
+            type: r.type,
+            metadata: r.metadata ?? {},
+          })),
+        ),
+      ],
+    );
+    await db.query(`INSERT INTO imports (id, organization_id, filled) VALUES ($1, $2, $3)`, [
+      importId,
+      treeId,
+      JSON.stringify(filled),
+    ]);
+    return {
+      success: true,
+      import_id: importId,
+      person_count: added.length,
+      merged_count: existing.length,
+      relationship_count: rowCount ?? 0,
+    };
+  });
+}
+
+async function undoImport(treeId: string, importId: string) {
+  await transaction(async (db) => {
+    const { rows } = await db.query(
+      `DELETE FROM imports WHERE id = $1 AND organization_id = $2 RETURNING filled`,
+      [importId, treeId],
+    );
+    if (rows.length === 0) throw new HttpError(404, 'Import not found or already undone');
+    for (const table of ['persons', 'relationships']) {
+      await db.query(
+        `UPDATE ${table} SET deleted_at = now() WHERE import_id = $1 AND organization_id = $2 AND deleted_at IS NULL`,
+        [importId, treeId],
+      );
+    }
+    await db.query(`DELETE FROM person_history WHERE ref = $1 AND organization_id = $2`, [
+      importId,
+      treeId,
+    ]);
+    for (const f of rows[0].filled) {
+      const columns = FILLABLE.filter((c) => f.columns.includes(c));
+      await db.query(
+        `UPDATE persons SET ${columns.map((c) => `${c} = '', `).join('')}
+         metadata = metadata - $2::text[], is_deceased = is_deceased AND NOT $3, updated_at = now() WHERE id = $1`,
+        [f.id, f.keys, f.deceased],
+      );
+    }
+  });
+}
 
 export const singletonPersonRoutes = new Elysia({ prefix: '/api/persons' }).get(
   '/:personId',
   async (context) => {
-    const { personId } = context.params as { personId: string };
-    const person = await fetchPersonById(pool, personId);
-    if (!person) {
-      context.set.status = 404;
-      return { error: 'Person not found' };
-    }
-
-    const result = await checkAccess(context, person.tree_id, false);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    return person;
+    const { rows } = await pool.query(
+      `SELECT * FROM persons WHERE id = $1 AND deleted_at IS NULL`,
+      [uuidParam(context.params.personId)],
+    );
+    if (rows.length === 0) throw new HttpError(404, 'Person not found');
+    await requireTree(context, rows[0].organization_id, 'read');
+    return toPerson(rows[0]);
   },
 );
-
-export const eventRoutes = new Elysia({ prefix: '/api/persons' })
-  .get('/:personId/events', async (context) => {
-    const { personId } = context.params as { personId: string };
-    const person = await fetchPersonById(pool, personId);
-    if (!person) {
-      context.set.status = 404;
-      return { error: 'Person not found' };
-    }
-
-    const result = await checkAccess(context, person.tree_id, false);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const { rows } = await pool.query(
-      `SELECT id, person_id, type, title, date, description, metadata, created_at, updated_at FROM person_events WHERE person_id = $1 ORDER BY date ASC, created_at ASC`,
-      [personId],
-    );
-
-    return rows.map((r: any) => ({
-      id: r.id,
-      person_id: r.person_id,
-      type: r.type,
-      title: r.title,
-      date: r.date,
-      description: r.description,
-      metadata: r.metadata,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-    }));
-  })
-  .post('/:personId/events', async (context) => {
-    const { personId } = context.params as { personId: string };
-    const person = await fetchPersonById(pool, personId);
-    if (!person) {
-      context.set.status = 404;
-      return { error: 'Person not found' };
-    }
-
-    const result = await checkAccess(context, person.tree_id, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const body = context.body as {
-      type?: string;
-      title?: string;
-      date?: string;
-      description?: string;
-      metadata?: any;
-    };
-
-    if (!body.title?.trim()) {
-      context.set.status = 400;
-      return { error: 'Title is required' };
-    }
-
-    const { rows } = await pool.query(
-      `INSERT INTO person_events (organization_id, person_id, type, title, date, description, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [
-        person.tree_id,
-        personId,
-        body.type || 'custom',
-        body.title.trim(),
-        body.date || '',
-        body.description || '',
-        JSON.stringify(body.metadata ?? {}),
-      ],
-    );
-
-    const r = rows[0];
-    return {
-      id: r.id,
-      person_id: r.person_id,
-      type: r.type,
-      title: r.title,
-      date: r.date,
-      description: r.description,
-      metadata: r.metadata,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-    };
-  })
-  .put('/:personId/events/:eventId', async (context) => {
-    const { personId, eventId } = context.params as { personId: string; eventId: string };
-    const person = await fetchPersonById(pool, personId);
-    if (!person) {
-      context.set.status = 404;
-      return { error: 'Person not found' };
-    }
-
-    const result = await checkAccess(context, person.tree_id, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const body = context.body as {
-      type?: string;
-      title?: string;
-      date?: string;
-      description?: string;
-      metadata?: any;
-    };
-
-    const sets: string[] = [];
-    const values: any[] = [];
-    let idx = 1;
-
-    for (const [key, col] of Object.entries({
-      type: 'type',
-      title: 'title',
-      date: 'date',
-      description: 'description',
-    })) {
-      if ((body as any)[key] !== undefined) {
-        sets.push(`${col} = $${idx++}`);
-        values.push((body as any)[key]);
-      }
-    }
-
-    if (body.metadata !== undefined) {
-      sets.push(`metadata = $${idx++}`);
-      values.push(JSON.stringify(body.metadata));
-    }
-
-    if (sets.length === 0) {
-      context.set.status = 400;
-      return { error: 'No fields to update' };
-    }
-
-    sets.push(`updated_at = CURRENT_TIMESTAMP`);
-    values.push(eventId, personId);
-
-    const { rows } = await pool.query(
-      `UPDATE person_events SET ${sets.join(', ')} WHERE id = $${idx++} AND person_id = $${idx++} RETURNING *`,
-      values,
-    );
-
-    if (rows.length === 0) {
-      context.set.status = 404;
-      return { error: 'Event not found' };
-    }
-
-    const r = rows[0];
-    return {
-      id: r.id,
-      person_id: r.person_id,
-      type: r.type,
-      title: r.title,
-      date: r.date,
-      description: r.description,
-      metadata: r.metadata,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-    };
-  })
-  .delete('/:personId/events/:eventId', async (context) => {
-    const { personId, eventId } = context.params as { personId: string; eventId: string };
-    const person = await fetchPersonById(pool, personId);
-    if (!person) {
-      context.set.status = 404;
-      return { error: 'Person not found' };
-    }
-
-    const result = await checkAccess(context, person.tree_id, true);
-    if (!result) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    await pool.query(`DELETE FROM person_events WHERE id = $1 AND person_id = $2`, [
-      eventId,
-      personId,
-    ]);
-
-    return { success: true };
-  });

@@ -1,0 +1,84 @@
+import { auth } from './auth';
+import { pool } from './db';
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type Ctx = { request: Request };
+export type Level = 'read' | 'member' | 'write' | 'owner';
+
+// better-auth's organization roles: owner, admin (shown as "Editor") and member ("Viewer").
+const ALLOWED: Record<Exclude<Level, 'read'>, string[]> = {
+  member: ['owner', 'admin', 'member'],
+  write: ['owner', 'admin'],
+  owner: ['owner'],
+};
+
+export async function requireUser(context: Ctx) {
+  const session = await auth.api.getSession({ headers: context.request.headers });
+  if (!session?.user) throw new HttpError(401, 'Unauthorized');
+  return session.user;
+}
+
+/** Throws unless the caller has `level` on the tree. Public trees grant `read` to anyone. */
+export async function requireTree(context: Ctx, treeId: string, level: Level) {
+  const session = await auth.api.getSession({ headers: context.request.headers });
+  const { rows } = await pool.query(
+    `SELECT o."isPublic", m.role FROM organization o
+     LEFT JOIN member m ON m."organizationId" = o.id AND m."userId" = $2
+     WHERE o.id = $1`,
+    [treeId, session?.user?.id ?? null],
+  );
+  const tree = rows[0];
+  const role: string | null = tree?.role ?? null;
+
+  if (level === 'read' ? tree?.isPublic || role : role && ALLOWED[level].includes(role)) {
+    return { role, user: session?.user ?? null };
+  }
+  if (!session?.user) throw new HttpError(401, 'Unauthorized');
+  if (!tree || (!role && !tree.isPublic)) throw new HttpError(404, 'Tree not found');
+  throw new HttpError(403, 'You do not have permission to do that');
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+
+/** Throws unless every id is a live person in the tree, so rows can't point across trees. */
+export async function requirePeople(treeId: string, ids: unknown[]) {
+  const unique = [...new Set(ids)];
+  if (!unique.every(isUuid)) throw new HttpError(400, 'Invalid person id');
+  if (unique.length === 0) return;
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS n FROM persons WHERE organization_id = $1 AND id = ANY($2) AND deleted_at IS NULL`,
+    [treeId, unique],
+  );
+  if (rows[0].n !== unique.length) throw new HttpError(400, 'Person is not in this tree');
+}
+
+export const str = (v: unknown, max = 20_000) =>
+  typeof v === 'string' ? v.trim().slice(0, max) : '';
+
+/** Builds `a = $1, b = $2` for the columns present in `body`. Objects merge into jsonb columns. */
+export function patch(body: Record<string, unknown>, columns: Record<string, string>) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const [key, col] of Object.entries(columns)) {
+    const value = body[key];
+    if (value === undefined || value === null) continue;
+    if (typeof value === 'object') {
+      values.push(JSON.stringify(value));
+      sets.push(`${col} = ${col} || $${values.length}::jsonb`);
+    } else {
+      values.push(typeof value === 'string' ? value.trim() : value);
+      sets.push(`${col} = $${values.length}`);
+    }
+  }
+  if (sets.length === 0) throw new HttpError(400, 'No fields to update');
+  return { sets: sets.join(', '), values };
+}

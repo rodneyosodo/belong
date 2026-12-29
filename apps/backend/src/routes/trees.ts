@@ -1,179 +1,74 @@
 import { Elysia } from 'elysia';
 
+import { HttpError, requireTree, requireUser, str } from '../lib/access';
 import { auth } from '../lib/auth';
 import { pool } from '../lib/db';
 
-async function getSession(context: { request: { headers: Headers } }) {
-  return auth.api.getSession({ headers: context.request.headers });
+const toTree = (o: any) => ({
+  id: o.id,
+  name: o.name,
+  slug: o.slug,
+  description: o.description ?? '',
+  cover_image: o.coverImage ?? '',
+  is_public: o.isPublic ?? false,
+  created_at: o.createdAt,
+  updated_at: o.updated_at ?? o.createdAt,
+  person_count: o.person_count ?? 0,
+  member_count: o.member_count ?? 1,
+});
+
+const TREE_QUERY = `
+  SELECT o.*,
+    (SELECT count(*)::int FROM persons p WHERE p.organization_id = o.id AND p.deleted_at IS NULL) AS person_count,
+    (SELECT count(*)::int FROM member x WHERE x."organizationId" = o.id) AS member_count,
+    greatest(o."createdAt",
+      (SELECT max(p.updated_at) FROM persons p WHERE p.organization_id = o.id),
+      (SELECT max(e.updated_at) FROM memories e WHERE e.organization_id = o.id)) AS updated_at
+  FROM organization o`;
+
+export async function createTree(headers: Headers, name: string, description: string) {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return auth.api.createOrganization({
+    body: {
+      name,
+      slug: `${base}-${crypto.randomUUID().slice(0, 8)}`,
+      description,
+      coverImage: '',
+      isPublic: false,
+    },
+    headers,
+  });
 }
 
 export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   .get('/', async (context) => {
-    const session = await getSession(context);
-    if (!session?.user?.id) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const { rows: memberRows } = await pool.query(
-      `SELECT m."organizationId", m."userId", m.role, o.name, o.slug, o."createdAt", o.metadata, o.description, o."coverImage", o."isPublic" FROM member m JOIN organization o ON o.id = m."organizationId" WHERE m."userId" = $1`,
-      [session.user.id],
+    const user = await requireUser(context);
+    const { rows } = await pool.query(
+      `SELECT t.*, m.role FROM (${TREE_QUERY}) t JOIN member m ON m."organizationId" = t.id
+       WHERE m."userId" = $1 ORDER BY t.updated_at DESC`,
+      [user.id],
     );
-
-    const orgMap = new Map<
-      string,
-      {
-        name: string;
-        slug: string;
-        createdAt: string;
-        description: string;
-        coverImage: string;
-        isPublic: boolean;
-      }
-    >();
-    const roles = new Map<string, string>();
-    for (const r of memberRows) {
-      orgMap.set(r.organizationId, {
-        name: r.name,
-        slug: r.slug,
-        createdAt: r.createdAt,
-        description: r.description ?? '',
-        coverImage: r.coverImage ?? '',
-        isPublic: r.isPublic ?? false,
-      });
-      roles.set(r.organizationId, r.role);
-    }
-
-    const withCounts = await Promise.all(
-      [...orgMap.entries()].map(async ([id, org]) => {
-        const { rows } = await pool.query(
-          `select count(*) as person_count from "persons" where "organization_id" = $1`,
-          [id],
-        );
-        return {
-          id,
-          name: org.name,
-          slug: org.slug,
-          description: org.description,
-          cover_image: org.coverImage,
-          is_public: org.isPublic,
-          created_at: org.createdAt,
-          updated_at: org.createdAt,
-          person_count: rows[0]?.person_count ?? '0',
-        };
-      }),
-    );
-
-    const owned = withCounts.filter((t) => roles.get(t.id) === 'owner');
-    const shared = withCounts.filter((t) => roles.get(t.id) && roles.get(t.id) !== 'owner');
-
-    return { owned, shared };
+    const trees = rows.map((r) => ({ ...toTree(r), user_role: r.role }));
+    return {
+      owned: trees.filter((t) => t.user_role === 'owner'),
+      shared: trees.filter((t) => t.user_role !== 'owner'),
+    };
   })
   .post('/', async (context) => {
-    const session = await getSession(context);
-    if (!session?.user?.id) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const body = context.body as { name?: string; description?: string };
-    const name = body?.name?.trim();
-    if (!name) {
-      context.set.status = 400;
-      return { error: 'Tree name is required' };
-    }
-
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
-
-    const org = await auth.api.createOrganization({
-      body: {
-        name,
-        slug,
-        description: body?.description?.trim() ?? '',
-        coverImage: '',
-        isPublic: false,
-      },
-      headers: context.request.headers,
-    });
-
-    return {
-      id: org.id,
-      name: org.name,
-      slug: org.slug,
-      description: (org as any).description ?? '',
-      cover_image: (org as any).coverImage ?? '',
-      is_public: (org as any).isPublic ?? false,
-      created_at: org.createdAt,
-      updated_at: org.createdAt,
-      person_count: '0',
-    };
+    await requireUser(context);
+    const body = (context.body ?? {}) as { name?: string; description?: string };
+    const name = str(body.name, 200);
+    if (!name) throw new HttpError(400, 'Tree name is required');
+    return toTree(await createTree(context.request.headers, name, str(body.description)));
   })
   .get('/:id', async (context) => {
-    const session = await getSession(context);
-    const treeId = (context.params as { id: string }).id;
-
-    let org: any = null;
-    if (session?.user?.id) {
-      org = await auth.api.getFullOrganization({
-        query: { organizationId: treeId },
-        headers: context.request.headers,
-      });
-    }
-
-    if (!org) {
-      const { rows } = await pool.query(
-        `SELECT id, name, slug, "createdAt", description, "coverImage", "isPublic" FROM organization WHERE id = $1`,
-        [treeId],
-      );
-      if (rows.length === 0) {
-        context.set.status = 404;
-        return { error: 'Tree not found' };
-      }
-      org = rows[0];
-    }
-
-    if (!(org as any).isPublic) {
-      if (!session?.user?.id) {
-        context.set.status = 401;
-        return { error: 'Unauthorized' };
-      }
-      const isMember = (org as any).members?.some((m: any) => m.userId === session.user!.id);
-      if (!isMember) {
-        context.set.status = 403;
-        return { error: 'Forbidden' };
-      }
-    }
-
-    const { rows: personRows } = await pool.query(
-      `select count(*) as person_count from "persons" where "organization_id" = $1`,
-      [treeId],
-    );
-
-    const member = session?.user?.id
-      ? (org as any).members?.find((m: any) => m.userId === session.user!.id)
-      : null;
-
-    return {
-      id: org.id,
-      name: org.name,
-      slug: org.slug,
-      description: (org as any).description ?? '',
-      cover_image: (org as any).coverImage ?? '',
-      is_public: (org as any).isPublic ?? false,
-      created_at: org.createdAt,
-      updated_at: org.createdAt,
-      person_count: personRows[0]?.person_count ?? '0',
-      user_role: member?.role ?? 'viewer',
-    };
+    const { role } = await requireTree(context, context.params.id, 'read');
+    const { rows } = await pool.query(`${TREE_QUERY} WHERE o.id = $1`, [context.params.id]);
+    return { ...toTree(rows[0]), user_role: role ?? 'public' };
   })
   .put('/:id', async (context) => {
-    const session = await getSession(context);
-    if (!session?.user?.id) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const treeId = (context.params as { id: string }).id;
+    const treeId = context.params.id;
+    await requireTree(context, treeId, 'owner');
     const body = context.body as {
       name?: string;
       description?: string;
@@ -195,71 +90,34 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       headers: context.request.headers,
     });
 
-    if (!org) {
-      context.set.status = 404;
-      return { error: 'Tree not found' };
-    }
-
-    return {
-      id: org.id,
-      name: org.name,
-      slug: org.slug,
-      description: (org as any).description ?? '',
-      cover_image: (org as any).coverImage ?? '',
-      is_public: (org as any).isPublic ?? false,
-      created_at: org.createdAt,
-      updated_at: org.createdAt,
-    };
+    if (!org) throw new HttpError(404, 'Tree not found');
+    return toTree(org);
   })
   .delete('/:id', async (context) => {
-    const session = await getSession(context);
-    if (!session?.user?.id) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    const treeId = (context.params as { id: string }).id;
-
+    const treeId = context.params.id;
+    await requireTree(context, treeId, 'owner');
     await auth.api.deleteOrganization({
       body: { organizationId: treeId },
       headers: context.request.headers,
     });
-
     return { success: true };
   })
   .get('/:id/layout', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const session = await getSession(context);
-    if (!session?.user?.id) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
+    const treeId = context.params.id;
+    await requireTree(context, treeId, 'read');
     const { rows } = await pool.query(
-      `SELECT layout_mode, node_positions FROM tree_layouts WHERE organization_id = $1`,
+      `SELECT layout_mode, node_positions FROM tree_layouts WHERE organization_id = $1 ORDER BY updated_at DESC`,
       [treeId],
     );
-
-    const layouts: Record<string, Record<string, { x: number; y: number }>> = {};
-    for (const row of rows) {
-      layouts[row.layout_mode] = row.node_positions;
-    }
-
-    const lastRow = rows.length > 0 ? rows[rows.length - 1] : null;
-
     return {
-      layout_mode: lastRow?.layout_mode ?? 'TB',
-      node_positions: lastRow?.node_positions ?? {},
-      layouts,
+      layout_mode: rows[0]?.layout_mode ?? 'TB',
+      node_positions: rows[0]?.node_positions ?? {},
+      layouts: Object.fromEntries(rows.map((r) => [r.layout_mode, r.node_positions])),
     };
   })
   .put('/:id/layout', async (context) => {
-    const treeId = (context.params as { id: string }).id;
-    const session = await getSession(context);
-    if (!session?.user?.id) {
-      context.set.status = 401;
-      return { error: 'Unauthorized' };
-    }
+    const treeId = context.params.id;
+    await requireTree(context, treeId, 'write');
 
     const body = context.body as {
       layout_mode?: string;
@@ -270,8 +128,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
     const positions = body.node_positions ?? {};
 
     if (!['TB', 'LR', 'FREE'].includes(mode)) {
-      context.set.status = 400;
-      return { error: 'Invalid layout_mode' };
+      throw new HttpError(400, 'Invalid layout_mode');
     }
 
     await pool.query(

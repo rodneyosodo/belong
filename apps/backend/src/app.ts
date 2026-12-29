@@ -1,0 +1,85 @@
+/* eslint-disable no-console */
+import { cors } from '@elysiajs/cors';
+import { Elysia, type Context } from 'elysia';
+
+import { HttpError, requireTree, requireUser } from './lib/access';
+import { auth, frontendUrl } from './lib/auth';
+import { backupRoutes } from './routes/backup';
+import { collabRoutes, joinRoutes } from './routes/collab';
+import { familyRoutes, mediaRoutes } from './routes/family';
+import { mergeRoutes } from './routes/merge';
+import { personRoutes, singletonPersonRoutes } from './routes/persons';
+import { treeRoutes } from './routes/trees';
+
+const betterAuthView = (context: Context) => {
+  if (['POST', 'GET'].includes(context.request.method)) return auth.handler(context.request);
+  context.set.status = 405;
+  return 'Method Not Allowed';
+};
+
+/** Avatars and covers are small enough to live inline on the row as data URLs. */
+async function imageDataUrl(body: unknown) {
+  const file = (body as { file?: unknown } | undefined)?.file;
+  if (!(file instanceof File)) throw new HttpError(400, 'No file provided');
+  if (!file.type.startsWith('image/')) throw new HttpError(400, 'File must be an image');
+  if (file.size > 5 * 1024 * 1024) throw new HttpError(400, 'File must be under 5MB');
+  return `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`;
+}
+
+export const app = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
+  .onError({ as: 'global' }, ({ error, code, set }) => {
+    const { status, statusCode } = error as { status?: unknown; statusCode?: number };
+    // better-auth's APIError carries its numeric code in statusCode.
+    const httpStatus =
+      statusCode ??
+      (typeof status === 'number'
+        ? status
+        : code === 'NOT_FOUND'
+          ? 404
+          : code === 'PARSE'
+            ? 400
+            : 500);
+    set.status = httpStatus;
+    if (httpStatus >= 500) {
+      console.error(error);
+      return { error: 'Something went wrong' };
+    }
+    return { error: (error as Error).message || 'Request failed' };
+  })
+  .use(
+    cors({
+      origin: new URL(frontendUrl).origin,
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    }),
+  )
+  .all('/api/auth/*', betterAuthView, { parse: 'none' })
+  .use(backupRoutes)
+  .use(treeRoutes)
+  .use(personRoutes)
+  .use(singletonPersonRoutes)
+  .use(familyRoutes)
+  .use(mergeRoutes)
+  .use(mediaRoutes)
+  .use(collabRoutes)
+  .use(joinRoutes)
+  .post('/api/upload/avatar', async (context) => {
+    await requireUser(context);
+    await auth.api.updateUser({
+      body: { image: await imageDataUrl(context.body) },
+      headers: context.request.headers,
+    });
+    return { success: true };
+  })
+  .post('/api/upload/cover', async (context) => {
+    const treeId = String((context.body as { treeId?: string })?.treeId ?? '');
+    await requireTree(context, treeId, 'owner');
+    const coverImage = await imageDataUrl(context.body);
+    await auth.api.updateOrganization({
+      body: { organizationId: treeId, data: { coverImage } },
+      headers: context.request.headers,
+    });
+    return { success: true, cover_image: coverImage };
+  })
+  .get('/', () => 'Belong API');

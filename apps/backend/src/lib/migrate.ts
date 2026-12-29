@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
-import { pool } from './db';
+import { pool, transaction } from './db';
 
 const migrationDirs = [
   join(import.meta.dir, '../../better-auth_migrations'),
@@ -47,15 +47,10 @@ export async function runMigrations() {
 
     const sql = readFileSync(join(dir, name), 'utf-8');
 
-    try {
-      await pool.query('begin');
-      await pool.query(sql);
-      await pool.query(`insert into "${completedTable}" ("name") values ($1)`, [name]);
-      await pool.query('commit');
-      console.log(`  ✓ ${name}`);
-    } catch (err) {
-      await pool.query('rollback').catch(() => {});
-      console.error(`  ✗ ${name}:`, err);
-    }
+    await transaction(async (db) => {
+      await db.query(sql);
+      await db.query(`insert into "${completedTable}" ("name") values ($1)`, [name]);
+    });
+    console.log(`  ✓ ${name}`);
   }
 }
