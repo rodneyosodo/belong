@@ -9,6 +9,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from '@workspace/ui/components/sidebar';
 import { GitBranchIcon, TreesIcon, Share2Icon, UploadIcon, UserRoundIcon } from 'lucide-react';
 import * as React from 'react';
@@ -25,6 +26,12 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 
 export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSidebarProps) {
   const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const go = (to: '/' | '/import' | '/profile') => {
+    if (isMobile) setOpenMobile(false);
+    if (to === '/import') navigate({ to, search: { treeId: '' } });
+    else navigate({ to });
+  };
   const { data: session } = authClient.useSession();
   const user = session?.user;
 
@@ -80,7 +87,7 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" onClick={() => navigate({ to: '/' })} tooltip="Belong">
+            <SidebarMenuButton size="lg" onClick={() => go('/')} tooltip="Belong">
               <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
                 <GitBranchIcon className="size-4" />
               </div>
@@ -96,15 +103,13 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton
-                onClick={() => navigate({ to: '/import', search: { treeId: '' } })}
-              >
+              <SidebarMenuButton onClick={() => go('/import')}>
                 <UploadIcon />
                 <span>Import GEDCOM</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => navigate({ to: '/profile' })}>
+              <SidebarMenuButton onClick={() => go('/profile')}>
                 <UserRoundIcon />
                 <span>Profile</span>
               </SidebarMenuButton>

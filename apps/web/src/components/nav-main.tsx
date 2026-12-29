@@ -12,6 +12,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from '@workspace/ui/components/sidebar';
 import { ChevronRightIcon } from 'lucide-react';
 
@@ -30,6 +31,7 @@ export function NavMain({
     }[];
   }[];
 }) {
+  const { setOpenMobile } = useSidebar();
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Platform</SidebarGroupLabel>
@@ -53,7 +55,7 @@ export function NavMain({
                     <SidebarMenuSubButton
                       className="h-auto min-h-7 py-1"
                       title={subItem.title}
-                      render={<a href={subItem.url} />}
+                      render={<a href={subItem.url} onClick={() => setOpenMobile(false)} />}
                     >
                       <span className="line-clamp-2 min-w-0 leading-tight">{subItem.title}</span>
                       {subItem.count !== undefined && (

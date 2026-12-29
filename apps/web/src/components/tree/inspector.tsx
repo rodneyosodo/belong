@@ -556,12 +556,12 @@ function Marriage({ rel }: { rel: Relationship }) {
     return line.length > 0 && <p className="mt-1 text-xs text-[#5E5954]">{line.join(' · ')}</p>;
   }
   return (
-    <div className="mt-2 grid grid-cols-3 gap-2">
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
       <select
         aria-label="Status"
         value={value('status')}
         onChange={(e) => updateRelationship(rel, { status: e.target.value })}
-        className={`${inputClass} px-1.5`}
+        className={`${inputClass} col-span-2 px-1.5 sm:col-span-1`}
       >
         <option value="">Married</option>
         <option value="partner">Partners</option>

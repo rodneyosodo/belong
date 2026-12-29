@@ -8,7 +8,9 @@ const RootLayout = () => (
   <>
     <Outlet />
     <Toaster mobileOffset={{ bottom: 72 }} />
-    <TanStackRouterDevtools initialIsOpen={false} position="bottom-right" />
+    <div className="hidden md:block">
+      <TanStackRouterDevtools initialIsOpen={false} position="bottom-right" />
+    </div>
   </>
 );
 

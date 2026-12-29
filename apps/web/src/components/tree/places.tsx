@@ -25,10 +25,12 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
   const [editing, setEditing] = useState<Place | 'new' | null>(null);
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 md:p-8">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-['Playfair_Display_Variable'] text-2xl font-semibold">Family homes</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="min-w-0 font-['Playfair_Display_Variable'] text-2xl font-semibold">
+          Family homes
+        </h2>
         {canEdit && (
-          <PrimaryButton onClick={() => setEditing('new')}>
+          <PrimaryButton className="shrink-0 whitespace-nowrap" onClick={() => setEditing('new')}>
             <PlusIcon className="size-4" /> Add home
           </PrimaryButton>
         )}
@@ -120,7 +122,10 @@ function Stays({
     <div className="mt-4">
       <ul className="flex flex-col gap-2">
         {stays.map(({ r, person, from, to }, i) => (
-          <li key={i} className="grid grid-cols-[minmax(0,150px)_1fr] items-center gap-3">
+          <li
+            key={i}
+            className="grid grid-cols-1 gap-1 sm:grid-cols-[minmax(0,150px)_1fr] sm:items-center sm:gap-3"
+          >
             <PersonChip person={person} onClick={() => onPerson(person.id)} />
             {from === undefined ? (
               <span className="text-xs text-[#8C8782]">Dates not known</span>
@@ -143,7 +148,7 @@ function Stays({
         ))}
       </ul>
       {known.length > 0 && (
-        <div className="mt-1 ml-[162px] flex justify-between text-[11px] text-[#8C8782]">
+        <div className="mt-1 flex justify-between text-[11px] text-[#8C8782] sm:ml-[162px]">
           <span>{start}</span>
           <span>{end}</span>
         </div>
@@ -222,12 +227,15 @@ function PlaceDialog({ place, onClose }: { place?: Place; onClose: () => void })
         <div className="flex flex-col gap-2">
           <p className="text-xs font-medium text-[#5E5954]">Who lived there</p>
           {residences.map((r, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-start gap-2">
+            <div
+              key={i}
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+            >
               <select
                 aria-label="Person"
                 value={r.person_id}
                 onChange={(e) => patch(i, { person_id: e.target.value })}
-                className={inputClass}
+                className={`${inputClass} col-span-2 sm:col-span-1`}
               >
                 <option value="">Choose</option>
                 {people.map((p) => (
@@ -236,24 +244,29 @@ function PlaceDialog({ place, onClose }: { place?: Place; onClose: () => void })
                   </option>
                 ))}
               </select>
-              <DateInput
-                aria-label="From"
-                placeholder="From"
-                value={r.from_date}
-                onChange={(from_date) => patch(i, { from_date })}
-              />
-              <DateInput
-                aria-label="Until"
-                placeholder="Until"
-                value={r.to_date}
-                onChange={(to_date) => patch(i, { to_date })}
-              />
               <IconButton
                 label="Remove"
+                className="col-start-3 row-start-1 sm:col-start-4"
                 onClick={() => setResidences((list) => list.filter((_, n) => n !== i))}
               >
                 <XIcon className="size-4" />
               </IconButton>
+              <div className="col-start-1 row-start-2 sm:col-start-2 sm:row-start-1">
+                <DateInput
+                  aria-label="From"
+                  placeholder="From"
+                  value={r.from_date}
+                  onChange={(from_date) => patch(i, { from_date })}
+                />
+              </div>
+              <div className="col-start-2 row-start-2 sm:col-start-3 sm:row-start-1">
+                <DateInput
+                  aria-label="Until"
+                  placeholder="Until"
+                  value={r.to_date}
+                  onChange={(to_date) => patch(i, { to_date })}
+                />
+              </div>
             </div>
           ))}
           <SoftButton
