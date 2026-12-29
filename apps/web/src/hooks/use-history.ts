@@ -31,9 +31,6 @@ export function useHistory() {
       await entry.undo();
       pastRef.current = pastRef.current.slice(0, -1);
       futureRef.current = [entry, ...futureRef.current];
-    } catch (err) {
-      pastRef.current = pastRef.current.slice(0, -1);
-      throw err;
     } finally {
       busyRef.current = false;
       bump();
@@ -48,14 +45,25 @@ export function useHistory() {
       await entry.redo();
       futureRef.current = futureRef.current.slice(1);
       pastRef.current = [...pastRef.current, entry];
-    } catch (err) {
-      futureRef.current = futureRef.current.slice(1);
-      throw err;
     } finally {
       busyRef.current = false;
       bump();
     }
   }, [bump]);
+
+  /** Drops a change that never reached the server, along with anything undone from it. */
+  const discard = useCallback(
+    (entry: HistoryEntry) => {
+      const past = pastRef.current.filter((e) => e !== entry);
+      const future = futureRef.current.filter((e) => e !== entry);
+      if (past.length === pastRef.current.length && future.length === futureRef.current.length)
+        return;
+      pastRef.current = past;
+      futureRef.current = future;
+      bump();
+    },
+    [bump],
+  );
 
   const clear = useCallback(() => {
     pastRef.current = [];
@@ -66,6 +74,7 @@ export function useHistory() {
   return useMemo(
     () => ({
       push,
+      discard,
       undo,
       redo,
       clear,
@@ -73,6 +82,6 @@ export function useHistory() {
       canRedo: futureRef.current.length > 0 && !busyRef.current,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [push, undo, redo, clear, revision],
+    [push, discard, undo, redo, clear, revision],
   );
 }

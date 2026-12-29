@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 
-import { useHistory } from '@/hooks/use-history';
+import { useHistory, type HistoryEntry } from '@/hooks/use-history';
 import {
   layoutApi,
   mediaApi,
@@ -28,6 +28,19 @@ import {
 } from '@/lib/api';
 import { Family, isPet, nameOf } from '@/lib/family';
 import { autoLayout, placeMissing, type LayoutMode, type Positions } from '@/lib/layout';
+import {
+  applyPersonPatch,
+  applyRelationshipPatch,
+  makePerson,
+  makeRelationship,
+  previousMetadata,
+  previousPersonPatch,
+  revertPersonPatch,
+  revertRelationshipPatch,
+  type NewRelation,
+} from '@/lib/tree-state';
+
+export type { NewRelation };
 
 type Data = {
   tree: Tree;
@@ -40,17 +53,54 @@ type Data = {
   saved: Positions;
 };
 
-export type NewRelation = { person_a_id: string; person_b_id: string; type: string };
-
 export const errorText = (err: unknown) =>
   err instanceof Error ? err.message : 'Something went wrong';
+
+type LocalStep = { apply: () => void; revert: () => void; save: () => Promise<unknown> };
+
+type OptimisticChange = {
+  description: string;
+  apply: () => void;
+  revert: () => void;
+  save: () => Promise<unknown>;
+  undo: () => LocalStep;
+  redo: () => LocalStep;
+};
 
 function useTreeState(treeId: string) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const history = useHistory();
-  const dataRef = useRef(data);
-  dataRef.current = data;
+  const dataRef = useRef<Data | null>(null);
+  const pendingRef = useRef(0);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+
+  /** Applies a local change at once; `dataRef` stays current for back-to-back clicks. */
+  const commit = useCallback((change: (d: Data) => Data) => {
+    const current = dataRef.current;
+    if (!current) return;
+    const next = change(current);
+    if (next === current) return;
+    dataRef.current = next;
+    setData(next);
+  }, []);
+  const merge = useCallback(
+    (change: (d: Data) => Partial<Data>) => commit((d) => ({ ...d, ...change(d) })),
+    [commit],
+  );
+
+  /** Writes go out in the order they happened, so a fast undo can't overtake its add. */
+  const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    pendingRef.current++;
+    const run = queueRef.current.then(task, task);
+    queueRef.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run.finally(() => {
+      pendingRef.current--;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     const [tree, persons, relationships, memories, places, media, layout] = await Promise.all([
@@ -62,7 +112,7 @@ function useTreeState(treeId: string) {
       mediaApi.list(treeId),
       layoutApi.get(treeId),
     ]);
-    setData({
+    const next = {
       tree,
       persons,
       relationships,
@@ -71,19 +121,17 @@ function useTreeState(treeId: string) {
       media,
       mode: layout.layout_mode,
       saved: layout.layouts.FREE ?? {},
-    });
+    };
+    dataRef.current = next;
+    setData(next);
   }, [treeId]);
 
   useEffect(() => {
+    dataRef.current = null;
     setData(null);
     setError(null);
     load().catch((err) => setError(errorText(err)));
   }, [load]);
-
-  const merge = useCallback(
-    (change: (d: Data) => Partial<Data>) => setData((d) => d && { ...d, ...change(d) }),
-    [],
-  );
 
   const refreshPeople = useCallback(async () => {
     const [persons, relationships, memories, places, media] = await Promise.all([
@@ -100,31 +148,74 @@ function useTreeState(treeId: string) {
   // Pick up what relatives changed while this tab was in the background.
   useEffect(() => {
     const onVisible = () => {
-      if (!document.hidden && dataRef.current) refreshPeople().catch(() => {});
+      if (!document.hidden && dataRef.current && pendingRef.current === 0)
+        refreshPeople().catch(() => {});
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refreshPeople]);
 
-  /** Runs a change that can be undone. Failures are shown, never swallowed. */
-  const change = useCallback(
+  /** Shows a change immediately, queues its save, and keeps it undoable right away. */
+  const pushChange = useCallback(
+    (change: OptimisticChange) => {
+      change.apply();
+      const undoStep = change.undo();
+      const redoStep = change.redo();
+      const entry: HistoryEntry = {
+        description: change.description,
+        undo: async () => {
+          undoStep.apply();
+          try {
+            await enqueue(undoStep.save);
+          } catch (err) {
+            undoStep.revert();
+            throw err;
+          }
+        },
+        redo: async () => {
+          redoStep.apply();
+          try {
+            await enqueue(redoStep.save);
+          } catch (err) {
+            redoStep.revert();
+            throw err;
+          }
+        },
+      };
+      history.push(entry);
+      enqueue(change.save).catch((err) => {
+        change.revert();
+        history.discard(entry);
+        toast.error(errorText(err));
+      });
+    },
+    [enqueue, history],
+  );
+
+  /** Server-only changes such as a merge, which need a fresh copy of the tree afterwards. */
+  const serverChange = useCallback(
     async (description: string, redo: () => Promise<unknown>, undo: () => Promise<unknown>) => {
       try {
-        await redo();
+        await enqueue(redo);
         history.push({
           description,
-          undo: async () => void (await undo()),
-          redo: async () => void (await redo()),
+          undo: async () => {
+            await enqueue(undo);
+            await refreshPeople().catch(() => {});
+          },
+          redo: async () => {
+            await enqueue(redo);
+            await refreshPeople().catch(() => {});
+          },
         });
+        await refreshPeople().catch(() => {});
         return true;
       } catch (err) {
         toast.error(errorText(err));
         return false;
-      } finally {
-        await refreshPeople().catch(() => {});
       }
     },
-    [history, refreshPeople],
+    [enqueue, history, refreshPeople],
   );
 
   const step = useCallback(
@@ -134,82 +225,143 @@ function useTreeState(treeId: string) {
       } catch (err) {
         toast.error(errorText(err));
       }
-      await refreshPeople().catch(() => {});
     },
-    [history, refreshPeople],
+    [history],
   );
 
   const actions = useMemo(() => {
-    const replacePerson = (p: Person) =>
-      merge((d) => ({ persons: d.persons.map((x) => (x.id === p.id ? p : x)) }));
+    const replaceRelationship = (id: string, update: (rel: Relationship) => Relationship) =>
+      commit((d) => ({
+        ...d,
+        relationships: d.relationships.map((rel) => (rel.id === id ? update(rel) : rel)),
+      }));
 
     return {
-      /** Adds a person together with their connections; returns the new id. */
+      /** Adds a person together with their connections; returns the new id at once. */
       async addPerson(person: Partial<Person>, relate: (id: string) => NewRelation[]) {
-        let id = '';
-        const ok = await change(
-          `Add ${person.first_name || 'person'}`,
-          async () => {
-            if (id) return personApi.restore(treeId, id);
-            const created = await personApi.create(treeId, person);
-            try {
-              for (const r of relate(created.id)) await relationshipApi.create(treeId, r);
-            } catch (err) {
-              await personApi.delete(treeId, created.id);
-              throw err;
-            }
-            id = created.id;
-          },
-          () => personApi.delete(treeId, id),
+        const id = crypto.randomUUID();
+        const now = new Date().toISOString();
+        const created = makePerson(treeId, id, person, now);
+        const rows = (relate(id) ?? []).map((rel) =>
+          makeRelationship(treeId, crypto.randomUUID(), rel, now),
         );
-        return ok ? id : null;
+        const rowIds = new Set(rows.map((rel) => rel.id));
+        const show = () =>
+          commit((d) => {
+            if (d.persons.some((p) => p.id === id)) return d;
+            const known = new Set(d.relationships.map((rel) => rel.id));
+            return {
+              ...d,
+              persons: [...d.persons, created],
+              relationships: [...d.relationships, ...rows.filter((rel) => !known.has(rel.id))],
+            };
+          });
+        const hide = () => commit((d) => ({ ...d, persons: d.persons.filter((p) => p.id !== id) }));
+        const drop = () =>
+          commit((d) => ({
+            ...d,
+            persons: d.persons.filter((p) => p.id !== id),
+            relationships: d.relationships.filter((rel) => !rowIds.has(rel.id)),
+          }));
+        pushChange({
+          description: `Add ${person.first_name || 'person'}`,
+          apply: show,
+          revert: drop,
+          save: () =>
+            personApi.create(treeId, {
+              ...created,
+              relationships: rows.map((rel) => ({
+                id: rel.id,
+                person_a_id: rel.person_a_id,
+                person_b_id: rel.person_b_id,
+                type: rel.type,
+                metadata: rel.metadata,
+              })),
+            }),
+          undo: () => ({
+            apply: hide,
+            revert: show,
+            save: () => personApi.delete(treeId, id),
+          }),
+          redo: () => ({
+            apply: show,
+            revert: hide,
+            save: () => personApi.restore(treeId, id),
+          }),
+        });
+        return id;
       },
 
       async updatePerson(id: string, next: Partial<Person>) {
         const before = dataRef.current?.persons.find((p) => p.id === id);
         if (!before) return;
-        const previous: Partial<Person> = {};
-        for (const key of Object.keys(next) as (keyof Person)[]) {
-          if (key === 'metadata') {
-            // The server merges metadata, so a key that didn't exist is restored as empty.
-            previous.metadata = Object.fromEntries(
-              Object.keys(next.metadata!).map((k) => [k, before.metadata[k] ?? '']),
-            );
-          } else (previous as Record<string, unknown>)[key] = before[key];
-        }
-        const save = async (values: Partial<Person>) =>
-          replacePerson(await personApi.update(treeId, id, values));
-        try {
-          await save(next);
-          history.push({
-            description: `Edit ${nameOf(before)}`,
-            undo: () => save(previous),
-            redo: () => save(next),
-          });
-        } catch (err) {
-          toast.error(errorText(err));
-        }
+        const previous = previousPersonPatch(before, next);
+        const apply = (patch: Partial<Person>) =>
+          commit((d) => ({
+            ...d,
+            persons: d.persons.map((p) => (p.id === id ? applyPersonPatch(p, patch) : p)),
+          }));
+        const revert = (applied: Partial<Person>, prior: Partial<Person>) =>
+          commit((d) => ({
+            ...d,
+            persons: d.persons.map((p) => (p.id === id ? revertPersonPatch(p, applied, prior) : p)),
+          }));
+        pushChange({
+          description: `Edit ${nameOf(before)}`,
+          apply: () => apply(next),
+          revert: () => revert(next, previous),
+          save: () => personApi.update(treeId, id, next),
+          undo: () => ({
+            apply: () => apply(previous),
+            revert: () => revert(previous, next),
+            save: () => personApi.update(treeId, id, previous),
+          }),
+          redo: () => ({
+            apply: () => apply(next),
+            revert: () => revert(next, previous),
+            save: () => personApi.update(treeId, id, next),
+          }),
+        });
       },
 
-      deletePerson: (p: Person) =>
-        change(
-          `Delete ${nameOf(p)}`,
-          () => personApi.delete(treeId, p.id),
-          () => personApi.restore(treeId, p.id),
-        ),
+      async deletePerson(p: Person) {
+        const hide = () =>
+          commit((d) => ({ ...d, persons: d.persons.filter((x) => x.id !== p.id) }));
+        const show = () =>
+          commit((d) =>
+            d.persons.some((x) => x.id === p.id) ? d : { ...d, persons: [...d.persons, p] },
+          );
+        pushChange({
+          description: `Delete ${nameOf(p)}`,
+          apply: hide,
+          revert: show,
+          save: () => personApi.delete(treeId, p.id),
+          undo: () => ({
+            apply: show,
+            revert: hide,
+            save: () => personApi.restore(treeId, p.id),
+          }),
+          redo: () => ({
+            apply: hide,
+            revert: show,
+            save: () => personApi.delete(treeId, p.id),
+          }),
+        });
+        return true;
+      },
 
       /** Someone removed earlier, possibly by a relative. */
       restorePerson: (id: string) =>
-        change(
+        serverChange(
           'Restore person',
           () => personApi.restore(treeId, id),
           () => personApi.delete(treeId, id),
         ),
 
       /** Folds `remove` into `keep`, setting the given fields on the person that stays. */
-      mergePeople(keep: Person, remove: Person, fields: Partial<Person>) {
+      async mergePeople(keep: Person, remove: Person, fields: Partial<Person>) {
         let id = '';
-        return change(
+        return serverChange(
           `Merge ${nameOf(remove)}`,
           async () => {
             id = (await mergeApi.merge(treeId, keep.id, remove.id, fields)).id;
@@ -220,7 +372,7 @@ function useTreeState(treeId: string) {
 
       async undoMerge(id: string) {
         try {
-          await mergeApi.undo(treeId, id);
+          await enqueue(() => mergeApi.undo(treeId, id));
           toast.success('Merge undone');
         } catch (err) {
           toast.error(errorText(err));
@@ -228,76 +380,181 @@ function useTreeState(treeId: string) {
         await refreshPeople().catch(() => {});
       },
 
-      connect(relations: NewRelation[]) {
-        const ids: string[] = [];
-        return change(
-          'Connect',
-          async () => {
-            if (ids.length > 0) {
-              for (const id of ids) await relationshipApi.restore(treeId, id);
-              return;
-            }
-            for (const r of relations) ids.push((await relationshipApi.create(treeId, r)).id);
-          },
-          async () => {
-            for (const id of ids) await relationshipApi.delete(treeId, id);
-          },
+      async connect(relations: NewRelation[]) {
+        const now = new Date().toISOString();
+        const rows = relations.map((rel) =>
+          makeRelationship(treeId, crypto.randomUUID(), rel, now),
         );
-      },
-
-      disconnect: (id: string) =>
-        change(
-          'Remove connection',
-          () => relationshipApi.delete(treeId, id),
-          () => relationshipApi.restore(treeId, id),
-        ),
-
-      /** Birth, adopted, step: the server keeps the kind fixed, so the connection is replaced. */
-      setKind(r: Relationship, type: string) {
-        let id = '';
-        return change(
-          'Change connection',
-          async () => {
-            await relationshipApi.delete(treeId, r.id);
+        const rowIds = new Set(rows.map((rel) => rel.id));
+        const show = () =>
+          commit((d) => {
+            const known = new Set(d.relationships.map((rel) => rel.id));
+            const fresh = rows.filter((rel) => !known.has(rel.id));
+            return fresh.length === 0 ? d : { ...d, relationships: [...d.relationships, ...fresh] };
+          });
+        const hide = () =>
+          commit((d) => ({
+            ...d,
+            relationships: d.relationships.filter((rel) => !rowIds.has(rel.id)),
+          }));
+        pushChange({
+          description: 'Connect',
+          apply: show,
+          revert: hide,
+          save: async () => {
+            const created: string[] = [];
             try {
-              if (id) await relationshipApi.restore(treeId, id);
-              else {
-                const { person_a_id, person_b_id, metadata } = r;
-                id = (
-                  await relationshipApi.create(treeId, {
-                    person_a_id,
-                    person_b_id,
-                    type,
-                    metadata,
-                  })
-                ).id;
+              for (const rel of rows) {
+                await relationshipApi.create(treeId, rel);
+                created.push(rel.id);
               }
             } catch (err) {
-              await relationshipApi.restore(treeId, r.id);
+              for (const id of created) await relationshipApi.delete(treeId, id).catch(() => {});
               throw err;
             }
           },
-          async () => {
-            await relationshipApi.delete(treeId, id);
-            try {
-              await relationshipApi.restore(treeId, r.id);
-            } catch (err) {
-              await relationshipApi.restore(treeId, id);
-              throw err;
-            }
-          },
-        );
+          undo: () => ({
+            apply: hide,
+            revert: show,
+            save: async () => {
+              for (const rel of rows) await relationshipApi.delete(treeId, rel.id);
+            },
+          }),
+          redo: () => ({
+            apply: show,
+            revert: hide,
+            save: async () => {
+              for (const rel of rows) await relationshipApi.restore(treeId, rel.id);
+            },
+          }),
+        });
+        return true;
       },
 
-      updateRelationship(r: Relationship, metadata: Record<string, string>) {
-        const before = Object.fromEntries(
-          Object.keys(metadata).map((k) => [k, r.metadata[k] ?? '']),
+      async disconnect(id: string) {
+        const before = dataRef.current?.relationships.find((rel) => rel.id === id);
+        if (!before) return false;
+        const hide = () =>
+          commit((d) => ({
+            ...d,
+            relationships: d.relationships.filter((rel) => rel.id !== id),
+          }));
+        const show = () =>
+          commit((d) =>
+            d.relationships.some((rel) => rel.id === before.id)
+              ? d
+              : { ...d, relationships: [...d.relationships, before] },
+          );
+        pushChange({
+          description: 'Remove connection',
+          apply: hide,
+          revert: show,
+          save: () => relationshipApi.delete(treeId, id),
+          undo: () => ({
+            apply: show,
+            revert: hide,
+            save: () => relationshipApi.restore(treeId, id),
+          }),
+          redo: () => ({
+            apply: hide,
+            revert: show,
+            save: () => relationshipApi.delete(treeId, id),
+          }),
+        });
+        return true;
+      },
+
+      /** Birth, adopted, step: the server keeps the kind fixed, so the connection is replaced. */
+      async setKind(r: Relationship, type: string) {
+        const next = makeRelationship(
+          treeId,
+          crypto.randomUUID(),
+          {
+            person_a_id: r.person_a_id,
+            person_b_id: r.person_b_id,
+            type,
+            metadata: r.metadata,
+          },
+          new Date().toISOString(),
         );
-        return change(
-          'Edit relationship',
-          () => relationshipApi.update(treeId, r.id, metadata),
-          () => relationshipApi.update(treeId, r.id, before),
-        );
+        const showNext = () =>
+          commit((d) => {
+            if (d.relationships.some((rel) => rel.id === next.id)) return d;
+            return {
+              ...d,
+              relationships: d.relationships.map((rel) => (rel.id === r.id ? next : rel)),
+            };
+          });
+        const showOld = () =>
+          commit((d) => {
+            if (!d.relationships.some((rel) => rel.id === next.id)) return d;
+            return {
+              ...d,
+              relationships: d.relationships.map((rel) => (rel.id === next.id ? r : rel)),
+            };
+          });
+        const save = async () => {
+          await relationshipApi.delete(treeId, r.id);
+          try {
+            await relationshipApi.create(treeId, next);
+          } catch (err) {
+            await relationshipApi.restore(treeId, r.id).catch(() => {});
+            throw err;
+          }
+        };
+        const undoServer = async () => {
+          await relationshipApi.delete(treeId, next.id);
+          try {
+            await relationshipApi.restore(treeId, r.id);
+          } catch (err) {
+            await relationshipApi.restore(treeId, next.id).catch(() => {});
+            throw err;
+          }
+        };
+        const redoServer = async () => {
+          await relationshipApi.delete(treeId, r.id);
+          try {
+            await relationshipApi.restore(treeId, next.id);
+          } catch (err) {
+            await relationshipApi.restore(treeId, r.id).catch(() => {});
+            throw err;
+          }
+        };
+        pushChange({
+          description: 'Change connection',
+          apply: showNext,
+          revert: showOld,
+          save,
+          undo: () => ({ apply: showOld, revert: showNext, save: undoServer }),
+          redo: () => ({ apply: showNext, revert: showOld, save: redoServer }),
+        });
+        return true;
+      },
+
+      async updateRelationship(r: Relationship, metadata: Record<string, string>) {
+        const before = dataRef.current?.relationships.find((rel) => rel.id === r.id) ?? r;
+        const previous = previousMetadata(before, metadata);
+        const apply = (values: Record<string, unknown>) =>
+          replaceRelationship(r.id, (rel) => applyRelationshipPatch(rel, values));
+        const revert = (applied: Record<string, unknown>, prior: Record<string, unknown>) =>
+          replaceRelationship(r.id, (rel) => revertRelationshipPatch(rel, applied, prior));
+        pushChange({
+          description: 'Edit relationship',
+          apply: () => apply(metadata),
+          revert: () => revert(metadata, previous),
+          save: () => relationshipApi.update(treeId, r.id, metadata),
+          undo: () => ({
+            apply: () => apply(previous),
+            revert: () => revert(previous, metadata),
+            save: () => relationshipApi.update(treeId, r.id, previous),
+          }),
+          redo: () => ({
+            apply: () => apply(metadata),
+            revert: () => revert(metadata, previous),
+            save: () => relationshipApi.update(treeId, r.id, metadata),
+          }),
+        });
+        return true;
       },
 
       setLayout(mode: LayoutMode, positions?: Positions) {
@@ -321,7 +578,7 @@ function useTreeState(treeId: string) {
       },
       setTree: (tree: Tree) => merge(() => ({ tree })),
     };
-  }, [treeId, change, merge, history, refreshPeople]);
+  }, [treeId, commit, merge, refreshPeople, pushChange, serverChange, enqueue]);
 
   const family = useMemo(
     () => new Family(data?.persons ?? [], data?.relationships ?? []),

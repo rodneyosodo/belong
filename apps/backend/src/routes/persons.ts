@@ -66,22 +66,31 @@ export async function isAncestor(treeId: string, ancestor: string, of: string, d
   return rows.length > 0;
 }
 
-async function checkRelationship(treeId: string, a: string, b: string, type: string) {
-  const { rows } = await pool.query(
+async function checkRelationship(
+  treeId: string,
+  a: string,
+  b: string,
+  type: string,
+  db: Db = pool,
+) {
+  const { rows } = await db.query(
     `SELECT type FROM relationships WHERE organization_id = $1 AND deleted_at IS NULL
      AND ((person_a_id = $2 AND person_b_id = $3) OR (person_a_id = $3 AND person_b_id = $2))`,
     [treeId, a, b],
   );
   if (rows.length > 0) throw new HttpError(409, 'These two people are already connected');
 
-  if (LINEAGE_TYPES.includes(type) && (await isAncestor(treeId, b, a))) {
+  if (LINEAGE_TYPES.includes(type) && (await isAncestor(treeId, b, a, db))) {
     throw new HttpError(400, 'A descendant cannot also be a parent');
   }
-  if (type === 'spouse' && ((await isAncestor(treeId, a, b)) || (await isAncestor(treeId, b, a)))) {
+  if (
+    type === 'spouse' &&
+    ((await isAncestor(treeId, a, b, db)) || (await isAncestor(treeId, b, a, db)))
+  ) {
     throw new HttpError(400, 'Cannot create a spouse relationship with a descendant');
   }
   if (BIRTH_TYPES.includes(type)) {
-    const { rows: parents } = await pool.query(
+    const { rows: parents } = await db.query(
       `SELECT count(*)::int AS n FROM relationships r JOIN persons p ON p.id = r.person_a_id
        WHERE r.organization_id = $1 AND r.person_b_id = $2 AND r.type = ANY($3)
        AND r.deleted_at IS NULL AND p.deleted_at IS NULL`,
@@ -89,6 +98,43 @@ async function checkRelationship(treeId: string, a: string, b: string, type: str
     );
     if (parents[0].n >= 2) throw new HttpError(409, 'This person already has two birth parents');
   }
+}
+
+type RelationshipInput = {
+  id?: unknown;
+  person_a_id?: unknown;
+  person_b_id?: unknown;
+  type?: unknown;
+  metadata?: unknown;
+};
+
+async function createRelationship(
+  treeId: string,
+  userId: string,
+  body: RelationshipInput,
+  db: Db = pool,
+) {
+  const { person_a_id: a, person_b_id: b, type } = body as Record<string, any>;
+  if (!RELATIONSHIP_TYPES.includes(type)) {
+    throw new HttpError(
+      400,
+      `Invalid relationship type. Must be one of: ${RELATIONSHIP_TYPES.join(', ')}`,
+    );
+  }
+  if (a === b) throw new HttpError(400, 'A person cannot be related to themselves');
+  await requirePeople(treeId, [a, b], db);
+  await checkRelationship(treeId, a, b, type, db);
+  if (body.id !== undefined && body.id !== null && body.id !== '' && !isUuid(body.id)) {
+    throw new HttpError(400, 'Invalid relationship id');
+  }
+  const id = isUuid(body.id) ? body.id : crypto.randomUUID();
+  const { rows } = await db.query(
+    `INSERT INTO relationships (id, organization_id, person_a_id, person_b_id, type, metadata)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+    [id, treeId, a, b, type, JSON.stringify(body.metadata ?? {})],
+  );
+  await recordRelationship(db, rows[0], userId, 'connected');
+  return rows[0];
 }
 
 const uuidParam = (id: string) => {
@@ -110,24 +156,47 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'write');
     const body = (context.body ?? {}) as Record<string, any>;
-    const { rows } = await pool.query(
-      `INSERT INTO persons (organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-      [
-        treeId,
-        str(body.first_name, 200),
-        str(body.last_name, 200),
-        str(body.gender, 20),
-        str(body.date_of_birth, 60),
-        str(body.date_of_death, 60),
-        str(body.bio),
-        str(body.avatar_url, 8_000_000),
-        !!body.is_deceased || !!body.date_of_death,
-        JSON.stringify(body.metadata ?? {}),
-        user!.id,
-      ],
-    );
-    return toPerson(rows[0]);
+    if (body.id !== undefined && body.id !== null && body.id !== '' && !isUuid(body.id)) {
+      throw new HttpError(400, 'Invalid person id');
+    }
+    // Let a client choose the id up front so it can show the new card before the server answers.
+    const id = isUuid(body.id) ? body.id : crypto.randomUUID();
+    const insertPerson = async (db: Db) => {
+      const { rows } = await db.query(
+        `INSERT INTO persons (id, organization_id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url, is_deceased, metadata, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+        [
+          id,
+          treeId,
+          str(body.first_name, 200),
+          str(body.last_name, 200),
+          str(body.gender, 20),
+          str(body.date_of_birth, 60),
+          str(body.date_of_death, 60),
+          str(body.bio),
+          str(body.avatar_url, 8_000_000),
+          !!body.is_deceased || !!body.date_of_death,
+          JSON.stringify(body.metadata ?? {}),
+          user!.id,
+        ],
+      );
+      return rows[0];
+    };
+    const relationships = Array.isArray(body.relationships) ? body.relationships : [];
+    if (relationships.length === 0) return toPerson(await insertPerson(pool));
+    const created = await transaction(async (db) => {
+      const person = await insertPerson(db);
+      for (const rel of relationships) {
+        if (!rel || typeof rel !== 'object') throw new HttpError(400, 'Invalid relationship');
+        const r = rel as RelationshipInput;
+        if (r.person_a_id !== id && r.person_b_id !== id) {
+          throw new HttpError(400, 'A new relative must be part of each connection');
+        }
+        await createRelationship(treeId, user!.id, r, db);
+      }
+      return person;
+    });
+    return toPerson(created);
   })
   .put('/persons/:personId', async (context) => {
     const { id: treeId, personId } = context.params;
@@ -177,23 +246,8 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/relationships', async (context) => {
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'write');
-    const body = (context.body ?? {}) as Record<string, any>;
-    const { person_a_id: a, person_b_id: b, type } = body;
-    if (!RELATIONSHIP_TYPES.includes(type)) {
-      throw new HttpError(
-        400,
-        `Invalid relationship type. Must be one of: ${RELATIONSHIP_TYPES.join(', ')}`,
-      );
-    }
-    if (a === b) throw new HttpError(400, 'A person cannot be related to themselves');
-    await requirePeople(treeId, [a, b]);
-    await checkRelationship(treeId, a, b, type);
-    const { rows } = await pool.query(
-      `INSERT INTO relationships (organization_id, person_a_id, person_b_id, type, metadata) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [treeId, a, b, type, JSON.stringify(body.metadata ?? {})],
-    );
-    await recordRelationship(pool, rows[0], user!.id, 'connected');
-    return toRelationship(rows[0]);
+    const body = (context.body ?? {}) as RelationshipInput;
+    return toRelationship(await createRelationship(treeId, user!.id, body));
   })
   .put('/relationships/:relationshipId', async (context) => {
     const { id: treeId, relationshipId } = context.params;

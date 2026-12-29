@@ -88,12 +88,20 @@ export interface Relationship {
   created_at: string;
 }
 
+export type NewRelationship = {
+  id?: string;
+  person_a_id: string;
+  person_b_id: string;
+  type: string;
+  metadata?: Record<string, unknown>;
+};
+
 export const personApi = {
   get: (personId: string) => request<Person>(`/api/persons/${personId}`),
 
   list: (treeId: string) => request<Person[]>(`/api/trees/${treeId}/persons`),
 
-  create: (treeId: string, data: Partial<Person>) =>
+  create: (treeId: string, data: Partial<Person> & { relationships?: NewRelationship[] }) =>
     request<Person>(`/api/trees/${treeId}/persons`, {
       method: 'POST',
       body: JSON.stringify(data),
@@ -117,15 +125,7 @@ export const personApi = {
 export const relationshipApi = {
   list: (treeId: string) => request<Relationship[]>(`/api/trees/${treeId}/relationships`),
 
-  create: (
-    treeId: string,
-    data: {
-      person_a_id: string;
-      person_b_id: string;
-      type: string;
-      metadata?: Record<string, unknown>;
-    },
-  ) =>
+  create: (treeId: string, data: NewRelationship) =>
     request<Relationship>(`/api/trees/${treeId}/relationships`, {
       method: 'POST',
       body: JSON.stringify(data),
