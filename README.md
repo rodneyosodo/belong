@@ -79,13 +79,7 @@ BELONG_BACKEND_URL=https://belong-api.example.com
 BETTER_AUTH_URL=https://belong-api.example.com
 ```
 
-Then start it with the production settings, which keep the database private and the app reachable only by the proxy:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d
-```
-
-If the proxy runs on another machine, set `BELONG_BIND` to the address it should connect to.
+Then start it as in the [Quick Start](#quick-start-docker).
 
 ## Development
 
