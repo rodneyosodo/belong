@@ -1,5 +1,6 @@
 import { auth } from './auth';
 import { pool } from './db';
+import type { Db } from './history';
 
 export class HttpError extends Error {
   constructor(
@@ -50,11 +51,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
 /** Throws unless every id is a live person in the tree, so rows can't point across trees. */
-export async function requirePeople(treeId: string, ids: unknown[]) {
+export async function requirePeople(treeId: string, ids: unknown[], db: Db = pool) {
   const unique = [...new Set(ids)];
   if (!unique.every(isUuid)) throw new HttpError(400, 'Invalid person id');
   if (unique.length === 0) return;
-  const { rows } = await pool.query(
+  const { rows } = await db.query(
     `SELECT count(*)::int AS n FROM persons WHERE organization_id = $1 AND id = ANY($2) AND deleted_at IS NULL`,
     [treeId, unique],
   );

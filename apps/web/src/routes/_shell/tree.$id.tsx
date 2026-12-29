@@ -118,11 +118,8 @@ function TreePage() {
 
   /** Puts a relative on the tree at once. Their name is typed on the card that appears. */
   const { addPerson, deletePerson, updatePerson } = state;
-  const busy = useRef(false);
   const quickAdd = useCallback(
     async (person: Person, kind: RelativeKind, otherParent = '') => {
-      if (busy.current) return;
-      busy.current = true;
       // Keeps the card that was clicked in place while the others make room.
       select(person.id);
       const clan = likelyClan(family, person, kind, otherParent);
@@ -130,7 +127,6 @@ function TreePage() {
         { first_name: '', last_name: '', metadata: clan ? { clan } : {} },
         (newId) => relationsFor(family, person, kind, newId, { otherParent }),
       );
-      busy.current = false;
       if (!added) return;
       select(added);
       setNaming(added);
