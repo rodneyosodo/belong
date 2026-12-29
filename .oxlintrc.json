@@ -21,6 +21,9 @@
     "no-unused-vars": "off",
     "typescript/no-unused-vars": "error",
     "react/react-in-jsx-scope": "off",
+    "react/purity": "warn",
+    "react/refs": "warn",
+    "react/set-state-in-effect": "warn",
     "import/no-unassigned-import": "off",
     "no-underscore-dangle": ["warn", { "allow": ["__ENV__"] }]
   }
