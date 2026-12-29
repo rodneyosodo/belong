@@ -5,7 +5,14 @@ import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
 import { Family, initialsOf, isYounger, nameOf, splitName } from '../src/lib/family';
 import { findMatch, fromGedcomDate, parseGedcom, toGedcom, toGedcomDate } from '../src/lib/gedcom';
-import { autoLayout, CARD_H, CARD_W, edgeShape, familyColor, placeMissing } from '../src/lib/layout';
+import {
+  autoLayout,
+  CARD_H,
+  CARD_W,
+  edgeShape,
+  familyColor,
+  placeMissing,
+} from '../src/lib/layout';
 import { paginate, type PrintSetup } from '../src/lib/print';
 import { likelyClan, relationsFor } from '../src/lib/relate';
 import { buildScene } from '../src/lib/scene';
@@ -312,6 +319,14 @@ describe('a home with several wives', () => {
     expect(heart('w1').y).toBeLessThan(pos.w1.y);
     expect(heart('w4').y).toBeLessThan(pos.w4.y);
     expect(heart('w2').y).toBe(pos.w2.y + CARD_H / 2);
+  });
+
+  test('a marriage line hangs onto the top of a wife placed well below', () => {
+    const line = (y: number) =>
+      edgeShape(f, { mzee: { x: 0, y: 0 }, w1: { x: 400, y } }, 'mzee-spouse-w1', false)!;
+    expect(line(400).path).toStartWith(`M ${CARD_W} ${CARD_H / 2}`);
+    expect(line(400).path).toEndWith(`${400 + CARD_W / 2} 400`);
+    expect(line(100).path).toEndWith(`400 ${100 + CARD_H / 2}`);
   });
 });
 
@@ -684,7 +699,7 @@ describe('print', () => {
     expect(draw()).toContain('&#60;b&#62;&#38;');
     expect(draw()).not.toContain('Secret');
     expect(draw({ notes: true })).toContain('Secret');
-    expect(draw()).toContain('#C98A9B');
-    expect(draw({ hidden: new Set(['b']) })).not.toContain('#C98A9B');
+    expect(draw()).toContain('#C4748A');
+    expect(draw({ hidden: new Set(['b']) })).not.toContain('#C4748A');
   });
 });

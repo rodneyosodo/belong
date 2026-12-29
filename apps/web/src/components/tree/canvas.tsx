@@ -390,7 +390,7 @@ export function Canvas({
         fitViewOptions={{ padding: 0.15, maxZoom: 1.1 }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={26} size={1.5} color="#D3CEC0" />
+        <Background variant={BackgroundVariant.Dots} gap={26} size={1.5} color="#C9C3B3" />
         <Panel position="bottom-left" className="!m-3 flex flex-col items-start gap-2">
           {layers && (
             <fieldset className="flex flex-col gap-1.5 rounded-xl border border-[#DAD6C9] bg-white p-3 text-sm shadow-md">

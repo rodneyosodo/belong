@@ -220,6 +220,10 @@ export function DateInput({
   );
 }
 
+/** A pale, opaque shade of a color. */
+export const tint = (color: string, percent: number) =>
+  `color-mix(in srgb, ${color} ${percent}%, white)`;
+
 /** A photo, or initials. With a color, a plain figure in it takes the place of the initials. */
 export function Portrait({
   person,
@@ -251,7 +255,7 @@ export function Portrait({
       )}
       style={
         color
-          ? { background: '#FCFBF8', color, borderColor: '#E3DED0' }
+          ? { background: tint(color, 12), color, borderColor: '#E3DED0' }
           : { background: `${accent}22`, color: accent, borderColor: `${accent}88` }
       }
     >
