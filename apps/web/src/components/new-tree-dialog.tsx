@@ -45,10 +45,12 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
       setSourceIds([]);
       return;
     }
+    let active = true;
     setTreesLoading(true);
     treeApi
       .list({ stats: false })
       .then((data) => {
+        if (!active) return;
         const seen = new Set<string>();
         setTrees(
           [...data.owned, ...data.shared].filter((t) => {
@@ -58,8 +60,15 @@ export function NewTreeDialog({ open, onOpenChange, onCreated }: NewTreeDialogPr
           }),
         );
       })
-      .catch((err) => toast.error(err instanceof Error ? err.message : 'Failed to load trees'))
-      .finally(() => setTreesLoading(false));
+      .catch((err) => {
+        if (active) toast.error(err instanceof Error ? err.message : 'Failed to load trees');
+      })
+      .finally(() => {
+        if (active) setTreesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   const canCombine = sourceIds.length >= 2;

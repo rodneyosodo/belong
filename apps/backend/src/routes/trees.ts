@@ -4,10 +4,13 @@ import { HttpError, requireTree, requireUser, str } from '../lib/access';
 import { auth } from '../lib/auth';
 import {
   aggregateCombined,
+  assertCombinedCanPublish,
   isCombinedTree,
   markCombinedTree,
+  privatizeDependentCombinedTrees,
   treeSourceDetails,
   validateCombinedSourceIds,
+  withVisibilityLock,
 } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 
@@ -64,7 +67,7 @@ export async function treeDetail(
   if (rows.length === 0) throw new HttpError(404, 'Tree not found');
   const tree: Record<string, any> = { ...toTree(rows[0]), user_role: role ?? 'public' };
   if (tree.kind === 'combined') {
-    tree.sources = await treeSourceDetails(context, treeId);
+    tree.sources = await treeSourceDetails(context, treeId, role);
     if (withStats) withCombinedStats(tree, await aggregateCombined(context, treeId));
   }
   return tree;
@@ -102,6 +105,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
         return tree;
       }),
     );
+    trees.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
     return {
       owned: trees.filter((t) => t.user_role === 'owner'),
       shared: trees.filter((t) => t.user_role !== 'owner'),
@@ -149,36 +153,27 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       is_public?: boolean;
     };
 
-    if (body.is_public === true && (await isCombinedTree(treeId))) {
-      const { rows } = await pool.query(
-        `SELECT o.name FROM combined_tree_sources s
-         JOIN organization o ON o.id = s.source_tree_id
-         WHERE s.organization_id = $1 AND NOT o."isPublic"`,
-        [treeId],
-      );
-      if (rows.length > 0) {
-        throw new HttpError(
-          400,
-          `Make every source tree public first (${rows.map((r) => r.name).join(', ')}), or keep this combined tree private`,
-        );
-      }
-    }
-
     const updateData: Record<string, unknown> = {};
     if (body.name !== undefined) updateData.name = body.name.trim();
     if (body.description !== undefined) updateData.description = body.description.trim();
     if (body.cover_image !== undefined) updateData.coverImage = body.cover_image;
     if (body.is_public !== undefined) updateData.isPublic = body.is_public;
 
-    const org = await auth.api.updateOrganization({
-      body: {
-        organizationId: treeId,
-        data: updateData,
-      },
-      headers: context.request.headers,
-    });
+    const apply = async () => {
+      if (body.is_public === true) await assertCombinedCanPublish(treeId, true);
+      const org = await auth.api.updateOrganization({
+        body: {
+          organizationId: treeId,
+          data: updateData,
+        },
+        headers: context.request.headers,
+      });
+      if (!org) throw new HttpError(404, 'Tree not found');
+      if (body.is_public === false) await privatizeDependentCombinedTrees(treeId);
+    };
+    if (body.is_public !== undefined) await withVisibilityLock(apply);
+    else await apply();
 
-    if (!org) throw new HttpError(404, 'Tree not found');
     return treeDetail(context, treeId, 'owner');
   })
   .delete('/:id', async (context) => {

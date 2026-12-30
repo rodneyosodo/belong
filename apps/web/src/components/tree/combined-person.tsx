@@ -1,4 +1,4 @@
-import { CombineIcon, ExternalLinkIcon, GitBranchIcon, Link2Icon } from 'lucide-react';
+import { CombineIcon, ExternalLinkIcon, GitBranchIcon, Link2Icon, SearchIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -23,12 +23,14 @@ export function CombinedPersonSection({
   person: Person;
   onSelect: (id: string) => void;
 }) {
-  const { family, setMatch } = useTree();
+  const { family, setMatch, tree } = useTree();
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const isOwner = tree?.user_role === 'owner';
   const origins = useMemo(() => person.origins ?? [], [person.origins]);
   const originTrees = useMemo(() => new Set(origins.map((o) => o.tree_id)), [origins]);
 
-  const candidates = useMemo(() => {
+  const allCandidates = useMemo(() => {
     const first = clean(person.first_name);
     const last = clean(person.last_name);
     return family.persons
@@ -45,9 +47,21 @@ export function CombinedPersonSection({
       })
       .toSorted(
         (a, b) => Number(b.sameName) - Number(a.sameName) || nameOf(a.p).localeCompare(nameOf(b.p)),
-      )
-      .slice(0, 200);
+      );
   }, [family.persons, person, originTrees]);
+
+  const candidates = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return allCandidates
+      .filter(({ p }) => {
+        if (words.length === 0) return true;
+        const text = [nameOf(p), lifespan(p), ...(p.origins ?? []).map((o) => o.tree_name)]
+          .join(' ')
+          .toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+      .slice(0, 200);
+  }, [allCandidates, query]);
 
   if (origins.length === 0) return null;
 
@@ -55,9 +69,14 @@ export function CombinedPersonSection({
     if (!otherId) return;
     setBusy(true);
     try {
-      const canonical = await setMatch(person.id, otherId, 'same');
-      if (canonical) onSelect(canonical);
-      toast.success('Linked as the same person');
+      const result = await setMatch(person.id, otherId, 'same');
+      if (result.person_id) onSelect(result.person_id);
+      setQuery('');
+      toast.success(
+        result.cleared_rules > 0
+          ? `Linked as the same person and cleared ${result.cleared_rules} conflicting “Not the same” ${result.cleared_rules === 1 ? 'rule' : 'rules'}`
+          : 'Linked as the same person',
+      );
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -104,6 +123,7 @@ export function CombinedPersonSection({
                 Primary
               </span>
             ) : (
+              isOwner &&
               origins.length > 1 && (
                 <button
                   type="button"
@@ -121,11 +141,21 @@ export function CombinedPersonSection({
       <p className="text-xs leading-relaxed text-[#8C8782]">
         This combined view is read-only. Open a source tree to edit someone.
       </p>
-      {candidates.length > 0 && (
-        <label className="flex flex-col gap-1 pt-1">
+      {isOwner && allCandidates.length > 0 && (
+        <div className="flex flex-col gap-2 pt-1">
           <span className="flex items-center gap-1.5 text-xs font-medium text-[#5E5954]">
             <Link2Icon className="size-3.5" /> Same person in another tree?
           </span>
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-3.5 text-[#8C8782]" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search people or trees…"
+              aria-label="Search people to link"
+              className="h-8 w-full rounded-lg border border-[#DAD6C9] bg-white pr-2.5 pl-8 text-xs text-[#2D2926] outline-none placeholder:text-[#8C8782] focus-visible:border-[#2F5D4A] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/25"
+            />
+          </div>
           <select
             aria-label="Link to someone in another source tree"
             value=""
@@ -134,6 +164,11 @@ export function CombinedPersonSection({
             className="h-9 w-full rounded-lg border border-[#DAD6C9] bg-white px-2.5 text-sm text-[#2D2926] outline-none focus-visible:border-[#2F5D4A] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/25 disabled:opacity-50"
           >
             <option value="">Choose someone…</option>
+            {candidates.length === 0 && (
+              <option value="" disabled>
+                No one matches that search
+              </option>
+            )}
             {candidates.map(({ p }) => (
               <option key={p.id} value={p.id}>
                 {[nameOf(p), lifespan(p)].filter(Boolean).join(', ')}
@@ -141,7 +176,7 @@ export function CombinedPersonSection({
               </option>
             ))}
           </select>
-        </label>
+        </div>
       )}
     </section>
   );

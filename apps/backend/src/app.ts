@@ -4,6 +4,11 @@ import { Elysia, type Context } from 'elysia';
 
 import { HttpError, requireTree, requireUser } from './lib/access';
 import { auth, frontendUrl, getSessionResponse, invalidateSessionCache } from './lib/auth';
+import {
+  assertCombinedCanPublish,
+  privatizeDependentCombinedTrees,
+  withVisibilityLock,
+} from './lib/combined';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
 import { combinedRoutes } from './routes/combined';
@@ -17,16 +22,38 @@ import { treeRoutes } from './routes/trees';
 const betterAuthView = async (context: Context) => {
   const { request } = context;
   if (['POST', 'GET'].includes(request.method)) {
+    const pathname = new URL(request.url).pathname;
     if (request.method === 'POST') {
       // Signing in/out, changing a password or switching organizations can change the session.
       invalidateSessionCache();
       try {
+        if (pathname === '/api/auth/organization/update') {
+          const payload = (await request
+            .clone()
+            .json()
+            .catch(() => null)) as {
+            organizationId?: unknown;
+            data?: { isPublic?: unknown };
+          } | null;
+          const organizationId =
+            typeof payload?.organizationId === 'string' ? payload.organizationId : '';
+          const isPublic =
+            typeof payload?.data?.isPublic === 'boolean' ? payload.data.isPublic : undefined;
+          if (organizationId && isPublic !== undefined) {
+            return await withVisibilityLock(async () => {
+              if (isPublic) await assertCombinedCanPublish(organizationId, false);
+              const response = await auth.handler(request);
+              if (response.ok && !isPublic) await privatizeDependentCombinedTrees(organizationId);
+              return response;
+            });
+          }
+        }
         return await auth.handler(request);
       } finally {
         invalidateSessionCache();
       }
     }
-    if (new URL(request.url).pathname === '/api/auth/get-session') {
+    if (pathname === '/api/auth/get-session') {
       return getSessionResponse(request);
     }
     return auth.handler(request);

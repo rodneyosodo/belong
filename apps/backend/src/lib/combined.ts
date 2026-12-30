@@ -42,28 +42,96 @@ export async function combinedSourceIds(treeId: string, db: Db = pool) {
   return (await combinedSources(treeId, db)).map((s) => s.id);
 }
 
+/**
+ * Serializes visibility changes and source replacement so a combined tree can never be
+ * published with private sources, and making a source private also privatizes dependants.
+ */
+export async function withVisibilityLock<T>(fn: () => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query(`SELECT pg_advisory_lock(6448492, 1)`);
+    return await fn();
+  } finally {
+    await client.query(`SELECT pg_advisory_unlock(6448492, 1)`).catch(() => {});
+    client.release();
+  }
+}
+
+export async function assertCombinedCanPublish(treeId: string, detailed = true, db: Db = pool) {
+  const { rows } = await db.query(
+    `SELECT o.name FROM combined_tree_sources s
+     JOIN organization o ON o.id = s.source_tree_id
+     WHERE s.organization_id = $1 AND NOT o."isPublic"
+     ORDER BY s.position, s.created_at`,
+    [treeId],
+  );
+  if (rows.length === 0) return;
+  throw new HttpError(
+    400,
+    detailed
+      ? `Make every source tree public first (${rows.map((r: { name: string }) => r.name).join(', ')}), or keep this combined tree private`
+      : 'Make every source tree public first, or keep this combined tree private',
+  );
+}
+
+export async function assertSourcesPublic(sourceIds: string[], db: Db = pool) {
+  const { rows } = await db.query(
+    `SELECT o.name FROM organization o
+     WHERE o.id = ANY($1) AND NOT o."isPublic"
+     ORDER BY o.name`,
+    [sourceIds],
+  );
+  if (rows.length > 0) {
+    throw new HttpError(
+      400,
+      `Public combined trees can only use public source trees (${rows.map((r: { name: string }) => r.name).join(', ')})`,
+    );
+  }
+}
+
+/** Makes every public combined tree that uses this source private. */
+export async function privatizeDependentCombinedTrees(sourceTreeId: string, db: Db = pool) {
+  await db.query(
+    `UPDATE organization SET "isPublic" = false
+     WHERE "isPublic" = true AND id IN (
+       SELECT organization_id FROM combined_tree_sources WHERE source_tree_id = $1
+     )`,
+    [sourceTreeId],
+  );
+}
+
 /** Source trees with whether the current caller can read them and how many people they have. */
-export async function treeSourceDetails(context: Ctx, treeId: string): Promise<TreeSourceDetail[]> {
+export async function treeSourceDetails(
+  context: Ctx,
+  treeId: string,
+  role?: string | null,
+): Promise<TreeSourceDetail[]> {
   const sources = await combinedSources(treeId);
   if (sources.length === 0) return [];
   const ids = sources.map((s) => s.id);
-  const [readable, counts] = await Promise.all([
-    readableTreeIds(context, ids),
-    pool.query(
-      `SELECT organization_id, count(*)::int AS n FROM persons
-       WHERE organization_id = ANY($1) AND deleted_at IS NULL GROUP BY organization_id`,
-      [ids],
-    ),
-  ]);
+  const readable = await readableTreeIds(context, ids);
+  const readableIds = ids.filter((id) => readable.has(id));
+  const counts =
+    readableIds.length === 0
+      ? { rows: [] as { organization_id: string; n: number }[] }
+      : await pool.query(
+          `SELECT organization_id, count(*)::int AS n FROM persons
+           WHERE organization_id = ANY($1) AND deleted_at IS NULL GROUP BY organization_id`,
+          [readableIds],
+        );
   const byTree = new Map<string, number>(
     counts.rows.map((r: { organization_id: string; n: number }) => [r.organization_id, r.n]),
   );
-  return sources.map((s) => ({
-    id: s.id,
-    name: s.name,
-    available: readable.has(s.id),
-    person_count: byTree.get(s.id) ?? 0,
-  }));
+  const isOwner = role === 'owner';
+  return sources.map((s) => {
+    const available = readable.has(s.id);
+    return {
+      id: s.id,
+      name: available || isOwner ? s.name : 'Unavailable source',
+      available,
+      person_count: available ? (byTree.get(s.id) ?? 0) : 0,
+    };
+  });
 }
 
 /** Checks that every id is a separate, readable, non-combined tree. */
@@ -228,21 +296,76 @@ export async function aggregateCombined(context: Ctx, treeId: string) {
     ),
   ]);
 
-  const rawPersons = personResult.rows.map((r: any) => ({
-    id: r.id,
-    tree_id: r.organization_id,
-    first_name: r.first_name,
-    last_name: r.last_name,
-    gender: r.gender,
-    date_of_birth: r.birth_date,
-    date_of_death: r.death_date,
-    bio: r.bio,
-    avatar_url: r.avatar_url,
-    is_deceased: r.is_deceased,
-    metadata: r.metadata ?? {},
-    created_at: r.created_at,
-    updated_at: r.updated_at,
-  }));
+  // Custom fields are per tree. Keep one field when the definitions agree; give conflicting
+  // definitions their own key and remap people's metadata so values keep the right label.
+  const reservedKeys = new Set<string>(fieldResult.rows.map((f: any) => f.key));
+  const usedKeys = new Set<string>();
+  const fieldByDefinition = new Map<string, string>();
+  const fieldKeyByTree = new Map<string, Map<string, string>>();
+  const fields: any[] = [];
+  for (const f of fieldResult.rows) {
+    let treeMap = fieldKeyByTree.get(f.organization_id);
+    if (!treeMap) {
+      treeMap = new Map();
+      fieldKeyByTree.set(f.organization_id, treeMap);
+    }
+    const definition = `${f.key}\u0000${f.label}\u0000${f.hint}`;
+    const collapsed = fieldByDefinition.get(definition);
+    if (collapsed) {
+      treeMap.set(f.key, collapsed);
+      continue;
+    }
+    let targetKey = f.key;
+    if (usedKeys.has(targetKey)) {
+      const base = f.key.slice(0, 35);
+      let n = 2;
+      while (reservedKeys.has(`${base}_${n}`) || usedKeys.has(`${base}_${n}`)) n++;
+      targetKey = `${base}_${n}`;
+      reservedKeys.add(targetKey);
+    }
+    usedKeys.add(targetKey);
+    fieldByDefinition.set(definition, targetKey);
+    treeMap.set(f.key, targetKey);
+    fields.push({
+      id: f.id,
+      tree_id: f.organization_id,
+      key: targetKey,
+      label: f.label,
+      hint: f.hint,
+      position: fields.length,
+      created_at: f.created_at,
+    });
+  }
+
+  const rawPersons = personResult.rows.map((r: any) => {
+    const keyMap = fieldKeyByTree.get(r.organization_id);
+    let metadata: Record<string, unknown> = { ...r.metadata };
+    if (keyMap) {
+      const remapped: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(metadata)) {
+        const target = keyMap.get(key) ?? key;
+        if (!(target in remapped) || remapped[target] === '' || remapped[target] == null) {
+          remapped[target] = value;
+        }
+      }
+      metadata = remapped;
+    }
+    return {
+      id: r.id,
+      tree_id: r.organization_id,
+      first_name: r.first_name,
+      last_name: r.last_name,
+      gender: r.gender,
+      date_of_birth: r.birth_date,
+      date_of_death: r.death_date,
+      bio: r.bio,
+      avatar_url: r.avatar_url,
+      is_deceased: r.is_deceased,
+      metadata,
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+    };
+  });
   const canonical = resolveMatches(rawPersons as MatchPerson[], matchResult.rows as MatchRule[]);
 
   const grouped = new Map<string, typeof rawPersons>();
@@ -278,6 +401,9 @@ export async function aggregateCombined(context: Ctx, treeId: string) {
       }
       if (new Date(other.created_at) < new Date(created_at)) created_at = other.created_at;
       if (new Date(other.updated_at) > new Date(updated_at)) updated_at = other.updated_at;
+    }
+    if (typeof metadata.owner_id === 'string') {
+      metadata.owner_id = canonical.get(metadata.owner_id) ?? metadata.owner_id;
     }
     return {
       ...base,
@@ -328,22 +454,6 @@ export async function aggregateCombined(context: Ctx, treeId: string) {
     ...m,
     person_id: m.person_id ? remap(m.person_id) : null,
   }));
-
-  const seenFields = new Set<string>();
-  const fields = [];
-  for (const f of fieldResult.rows) {
-    if (seenFields.has(f.key)) continue;
-    seenFields.add(f.key);
-    fields.push({
-      id: f.id,
-      tree_id: f.organization_id,
-      key: f.key,
-      label: f.label,
-      hint: f.hint,
-      position: fields.length,
-      created_at: f.created_at,
-    });
-  }
 
   const citations = sourceResult.rows.map((s: any) => ({
     id: s.id,

@@ -208,10 +208,13 @@ export const combinedApi = {
     person_b_id: string,
     relation: 'same' | 'different' | 'auto',
   ) =>
-    request<{ success: boolean; person_id: string | null }>(`/api/trees/${treeId}/matches`, {
-      method: 'POST',
-      body: JSON.stringify({ person_a_id, person_b_id, relation }),
-    }),
+    request<{ success: boolean; person_id: string | null; cleared_rules: number }>(
+      `/api/trees/${treeId}/matches`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ person_a_id, person_b_id, relation }),
+      },
+    ),
 };
 
 export const layoutApi = {

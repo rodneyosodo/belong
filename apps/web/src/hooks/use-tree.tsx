@@ -81,6 +81,7 @@ function useTreeState(treeId: string) {
   const dataRef = useRef<Data | null>(null);
   const pendingRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const refreshRef = useRef(0);
 
   /** Applies a local change at once; `dataRef` stays current for back-to-back clicks. */
   const commit = useCallback((change: (d: Data) => Data) => {
@@ -164,8 +165,10 @@ function useTreeState(treeId: string) {
   }, [load]);
 
   const refreshPeople = useCallback(async () => {
+    const seq = ++refreshRef.current;
     if (dataRef.current?.tree.kind === 'combined') {
       const combined = await combinedApi.get(treeId);
+      if (seq !== refreshRef.current) return;
       merge(() => ({
         tree: combined.tree,
         persons: combined.persons,
@@ -188,6 +191,7 @@ function useTreeState(treeId: string) {
       fieldApi.list(treeId),
       sourceApi.list(treeId),
     ]);
+    if (seq !== refreshRef.current) return;
     merge(() => ({ persons, relationships, memories, places, media, fields, sources }));
     window.dispatchEvent(new Event('trees-changed'));
   }, [treeId, merge]);
@@ -623,7 +627,7 @@ function useTreeState(treeId: string) {
       async setMatch(a: string, b: string, relation: 'same' | 'different' | 'auto') {
         const result = await combinedApi.setMatch(treeId, a, b, relation);
         await refreshPeople();
-        return result.person_id;
+        return result;
       },
 
       async refreshMemories() {
