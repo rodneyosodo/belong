@@ -45,6 +45,72 @@ backups with photos.
 - **Discovery:** send `initialize` followed by `tools/list` to see all 90 tools and their JSON
   schemas. Tool failures come back as `isError: true` results with a readable message.
 
+### Connect your client
+
+Full client instructions (OpenCode, Claude Code, Claude Desktop, Cursor, VS Code, generic MCP
+clients and troubleshooting) are in [docs/mcp.md](docs/mcp.md).
+
+**OpenCode (V2):** add to `~/.config/opencode/opencode.json` (or project `opencode.jsonc`), with
+`BELONG_API_KEY` in your environment:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "belong": {
+        "type": "remote",
+        "url": "http://localhost:5091/mcp",
+        "oauth": false,
+        "protocol": "legacy",
+        "headers": {
+          "Authorization": "Bearer {env:BELONG_API_KEY}"
+        }
+      }
+    }
+  }
+}
+```
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http belong http://localhost:5091/mcp \
+  --header "Authorization: Bearer $BELONG_API_KEY" --scope user
+```
+
+**Claude Desktop:** use the `mcp-remote` bridge in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "belong": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@latest",
+        "http://localhost:5091/mcp",
+        "--header",
+        "Authorization: Bearer belong_your_key_here"
+      ]
+    }
+  }
+}
+```
+
+**Cursor:** in `.cursor/mcp.json` or `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "belong": {
+      "url": "http://localhost:5091/mcp",
+      "headers": { "Authorization": "Bearer ${env:BELONG_API_KEY}" }
+    }
+  }
+}
+```
+
 Quick example:
 
 ```bash
