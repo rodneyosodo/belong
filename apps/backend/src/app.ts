@@ -6,6 +6,7 @@ import { HttpError, requireTree, requireUser } from './lib/access';
 import { auth, frontendUrl, getSessionResponse, invalidateSessionCache } from './lib/auth';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
+import { fieldRoutes, sourceRoutes } from './routes/extras';
 import { familyRoutes, mediaRoutes } from './routes/family';
 import { mergeRoutes } from './routes/merge';
 import { personRoutes, singletonPersonRoutes } from './routes/persons';
@@ -77,6 +78,8 @@ export const app = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 }
   .use(personRoutes)
   .use(singletonPersonRoutes)
   .use(familyRoutes)
+  .use(fieldRoutes)
+  .use(sourceRoutes)
   .use(mergeRoutes)
   .use(mediaRoutes)
   .use(collabRoutes)

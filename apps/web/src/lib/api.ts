@@ -215,6 +215,26 @@ export async function uploadCoverImage(
   return res.json();
 }
 
+export interface TreeField {
+  id: string;
+  tree_id: string;
+  key: string;
+  label: string;
+  hint: string;
+  position: number;
+  created_at: string;
+}
+
+export interface Source {
+  id: string;
+  tree_id: string;
+  person_id: string;
+  title: string;
+  url: string;
+  note: string;
+  created_at: string;
+}
+
 export interface Memory {
   id: string;
   type: string;
@@ -280,6 +300,8 @@ function collection<T>(name: string) {
 
 export const memoryApi = collection<Memory>('memories');
 export const placeApi = collection<Place>('places');
+export const fieldApi = collection<TreeField>('fields');
+export const sourceApi = collection<Source>('sources');
 export const linkApi = collection<InviteLink>('links');
 export const messageApi = {
   ...collection<Message>('messages'),

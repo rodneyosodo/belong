@@ -1,7 +1,8 @@
-import type { Person, Relationship } from './api';
+import type { Person, Relationship, Source } from './api';
 import { isDeceased, normalizeDate, parseDate } from './dates';
 import { Family, fullName, isPet, lineageOf } from './family';
 
+export type ParsedSource = { title: string; url: string; note: string };
 export type ParsedPerson = {
   first_name: string;
   last_name: string;
@@ -10,6 +11,7 @@ export type ParsedPerson = {
   date_of_death: string;
   is_deceased: boolean;
   metadata: Record<string, string>;
+  sources?: ParsedSource[];
 };
 /** The ids are indexes into `persons`. */
 export type ParsedRelationship = {
@@ -69,6 +71,45 @@ export function fromGedcomDate(value: string): string {
 
 const GEDCOM_MONTHS = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
 
+/** Built-in profile details that have their own GEDCOM tags, so they aren't exported as FACT. */
+const BUILT_IN_METADATA = new Set([
+  'notes',
+  'middle_name',
+  'clan',
+  'maiden_name',
+  'nickname',
+  'aliases',
+  'birth_place',
+  'death_place',
+  'occupation',
+  'education',
+  'nationality',
+  'religion',
+  'contact',
+  'species',
+  'owner_id',
+]);
+
+const customKey = (type: string) => {
+  const key = type
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  if (!key) return '';
+  return (/^[a-z]/.test(key) ? key : `field_${key}`).slice(0, 40).replace(/_+$/g, '');
+};
+
+const CUSTOM_FACT_PREFIX = 'belong:';
+
+/** Application-control metadata keys must never be set by an imported FACT. */
+const factTarget = (key: string) => (key === 'species' || key === 'owner_id' ? `fact_${key}` : key);
+
+const noteValue = (node: Record_ | undefined) => (node?.value ?? '').replaceAll('@@', '@').trim();
+
 export function toGedcomDate(date: string): string {
   const d = parseDate(date);
   if (!d) return '';
@@ -85,6 +126,20 @@ export function parseGedcom(text: string): ParsedGedcom {
   const notes = new Map(
     records.filter((r) => /^S?NOTE$/.test(r.tag) && r.xref).map((r) => [r.xref!, r.value]),
   );
+  const sourceRecords = new Map<string, ParsedSource>();
+  for (const r of records) {
+    if (r.tag !== 'SOUR' || !r.xref) continue;
+    const noteNode = child(r, 'NOTE');
+    const note = noteValue(noteNode);
+    const title =
+      valueAt(r, 'TITL') || valueAt(r, 'TEXT') || note || r.value.trim().replaceAll('@@', '@');
+    if (!title) continue;
+    sourceRecords.set(r.xref, {
+      title,
+      url: valueAt(r, '_URL') || valueAt(r, 'WWW') || valueAt(r, 'URL'),
+      note: valueAt(r, 'TITL') ? note : '',
+    });
+  }
   const index = new Map<string, number>();
   const pedigree = new Map<string, string>();
   const persons: ParsedPerson[] = [];
@@ -92,10 +147,20 @@ export function parseGedcom(text: string): ParsedGedcom {
   for (const r of records) {
     if (r.tag !== 'INDI' || !r.xref) continue;
     index.set(r.xref, persons.length);
-    const name = child(r, 'NAME');
-    const slashed = (name?.value ?? '').match(/^([^/]*)\/([^/]*)\/?(.*)$/);
-    const first = valueAt(name, 'GIVN') || (slashed ? slashed[1] : (name?.value ?? '')).trim();
-    const last = valueAt(name, 'SURN') || (slashed?.[2] ?? '').trim();
+    const nameNodes = r.children.filter((c) => c.tag === 'NAME');
+    const nameType = (n: Record_) => valueAt(n, 'TYPE').toLowerCase();
+    const primaryName =
+      nameNodes.find(
+        (n) => !['aka', 'nick', 'nickname', 'married', 'maiden'].includes(nameType(n)),
+      ) ?? nameNodes[0];
+    const readName = (n: Record_ | undefined) => {
+      const raw = valueAt(n);
+      const slashed = raw.match(/^([^/]*)\/([^/]*)\/?(.*)$/);
+      const first = valueAt(n, 'GIVN') || (slashed ? slashed[1] : raw).trim();
+      const last = valueAt(n, 'SURN') || (slashed?.[2] ?? '').trim();
+      return { first: first.trim(), last: last.trim() };
+    };
+    const { first, last } = readName(primaryName);
     if (!first && !last) warnings.push(`${r.xref.replaceAll('@', '')} has no name.`);
     const sex = valueAt(r, 'SEX');
     const note = r.children
@@ -104,11 +169,7 @@ export function parseGedcom(text: string): ParsedGedcom {
       .join('\n\n')
       .replaceAll('@@', '@')
       .trim();
-    // GEDCOM has no clan, so it travels as a fact with a type, which every program keeps.
-    const clan = r.children.find(
-      (c) => c.tag === 'FACT' && /^(clan|tribe)$/i.test(valueAt(c, 'TYPE')),
-    );
-    const metadata = {
+    const metadata: Record<string, string> = {
       notes: note,
       birth_place: valueAt(r, 'BIRT', 'PLAC'),
       death_place: valueAt(r, 'DEAT', 'PLAC'),
@@ -116,8 +177,50 @@ export function parseGedcom(text: string): ParsedGedcom {
       education: valueAt(r, 'EDUC'),
       religion: valueAt(r, 'RELI'),
       nationality: valueAt(r, 'NATI'),
-      clan: clan ? valueAt(clan) : '',
     };
+    const nickname = valueAt(primaryName, 'NICK') || valueAt(r, 'NICK');
+    if (nickname) metadata.nickname = nickname;
+    const primaryFull = [first, last].filter(Boolean).join(' ');
+    const aliases = nameNodes
+      .filter((n) => n !== primaryName)
+      .map((n) => {
+        const p = readName(n);
+        return [p.first, p.last].filter(Boolean).join(' ').trim();
+      })
+      .filter((a) => a && a !== primaryFull);
+    if (aliases.length > 0) metadata.aliases = [...new Set(aliases)].join('\n');
+    // GEDCOM has no clan or custom fields, so they travel as facts with a type every program keeps.
+    for (const fact of r.children.filter((c) => c.tag === 'FACT')) {
+      const type = valueAt(fact, 'TYPE');
+      const value = valueAt(fact);
+      if (!type || !value) continue;
+      if (type.toLowerCase().startsWith(CUSTOM_FACT_PREFIX)) {
+        const key = customKey(type.slice(CUSTOM_FACT_PREFIX.length));
+        const target = key ? factTarget(key) : '';
+        if (target && !metadata[target]) metadata[target] = value;
+        continue;
+      }
+      if (/^(clan|tribe)$/i.test(type)) {
+        if (!metadata.clan) metadata.clan = value;
+        continue;
+      }
+      const key = customKey(type);
+      const target = key ? factTarget(key) : '';
+      if (target && !metadata[target]) metadata[target] = value;
+    }
+    const refs = r.children
+      .filter((c) => c.tag === 'SOUR')
+      .flatMap((c): ParsedSource[] => {
+        const raw = valueAt(c);
+        if (!raw) return [];
+        if (/^@.+@$/.test(raw)) {
+          const found = sourceRecords.get(raw);
+          if (!found) return [];
+          const citationNote = noteValue(child(c, 'NOTE'));
+          return [{ ...found, note: [found.note, citationNote].filter(Boolean).join('\n\n') }];
+        }
+        return [{ title: raw, url: '', note: noteValue(child(c, 'NOTE')) }];
+      });
     persons.push({
       first_name: first,
       last_name: last,
@@ -126,6 +229,7 @@ export function parseGedcom(text: string): ParsedGedcom {
       date_of_death: fromGedcomDate(valueAt(r, 'DEAT', 'DATE')),
       is_deceased: !!child(r, 'DEAT') || !!child(r, 'BURI'),
       metadata: Object.fromEntries(Object.entries(metadata).filter(([, v]) => v)),
+      ...(refs.length > 0 ? { sources: refs } : {}),
     });
     for (const famc of r.children.filter((c) => c.tag === 'FAMC')) {
       const type = `${valueAt(famc, 'PEDI')} ${valueAt(famc, 'PEDI', 'PHRASE')}`
@@ -196,18 +300,34 @@ export function toGedcom(
   allPersons: Person[],
   relationships: Relationship[],
   version: '5.5.1' | '7.0' = '7.0',
+  allSources: Source[] = [],
 ): string {
   const persons = allPersons.filter((p) => !isPet(p));
   const family = new Family(persons, relationships);
   const xref = new Map(persons.map((p, i) => [p.id, `@I${i + 1}@`]));
+  const sources = allSources.filter((s) => xref.has(s.person_id) && s.title.trim().length > 0);
+  const sourceXref = new Map(sources.map((s, i) => [s.id, `@S${i + 1}@`]));
   const v7 = version === '7.0';
   const lines: string[] = [];
+  const TEXT_TAGS = new Set([
+    'NOTE',
+    'PLAC',
+    'OCCU',
+    'EDUC',
+    'RELI',
+    'NATI',
+    'NAME',
+    'GIVN',
+    'SURN',
+    'NICK',
+    'FACT',
+    'TITL',
+    '_URL',
+  ]);
   const put = (level: number, tag: string, value = '') => {
-    const [head, ...rest] = (
-      tag === 'NOTE' || tag === 'PLAC' || tag === 'OCCU' || tag === 'NAME' || tag === 'FACT'
-        ? value.replace(v7 ? /^@/ : /@/g, '@@')
-        : value
-    ).split(/\r?\n/);
+    const [head, ...rest] = (TEXT_TAGS.has(tag) ? value.replaceAll('@', '@@') : value).split(
+      /\r?\n/,
+    );
     lines.push(`${level} ${tag}${head ? ` ${head}` : ''}`);
     for (const line of rest) lines.push(`${level + 1} CONT${line ? ` ${line}` : ''}`);
   };
@@ -259,6 +379,12 @@ export function toGedcom(
     if (place) put(level + 1, 'PLAC', place);
   };
 
+  for (const s of sources) {
+    lines.push(`0 ${sourceXref.get(s.id)} SOUR`);
+    put(1, 'TITL', s.title.trim());
+    if (s.url.trim()) put(1, '_URL', s.url.trim());
+    if (s.note.trim()) put(1, 'NOTE', s.note.trim());
+  }
   for (const p of persons) {
     const meta = p.metadata as Record<string, string | undefined>;
     lines.push(`0 ${xref.get(p.id)} INDI`);
@@ -266,6 +392,13 @@ export function toGedcom(
     put(1, 'NAME', `${given} /${p.last_name}/`.trim());
     if (given) put(2, 'GIVN', given);
     if (p.last_name) put(2, 'SURN', p.last_name);
+    if (meta.nickname) put(2, 'NICK', meta.nickname);
+    for (const alias of String(meta.aliases ?? '').split(/\r?\n/)) {
+      const value = alias.trim();
+      if (!value) continue;
+      put(1, 'NAME', value);
+      put(2, 'TYPE', 'aka');
+    }
     const sex = { male: 'M', female: 'F', other: v7 ? 'X' : 'U' }[p.gender];
     if (sex) put(1, 'SEX', sex);
     event(1, 'BIRT', p.date_of_birth, meta.birth_place);
@@ -278,8 +411,18 @@ export function toGedcom(
       put(1, 'FACT', meta.clan);
       put(2, 'TYPE', 'Clan');
     }
+    for (const [key, value] of Object.entries(meta)) {
+      if (!value || BUILT_IN_METADATA.has(key)) continue;
+      // Tree-defined custom fields travel in both GEDCOM versions as FACT/TYPE.
+      if (!/^[a-z][a-z0-9_]*$/.test(key) || typeof value !== 'string') continue;
+      put(1, 'FACT', value);
+      put(2, 'TYPE', `${CUSTOM_FACT_PREFIX}${key}`);
+    }
     const note = [p.bio, meta.notes].filter(Boolean).join('\n\n');
     if (note) put(1, 'NOTE', note);
+    for (const s of sources) {
+      if (s.person_id === p.id) put(1, 'SOUR', sourceXref.get(s.id)!);
+    }
     for (const f of famList) {
       if (f.parents.includes(p.id)) put(1, 'FAMS', f.xref);
       const c = f.children.find((x) => x.id === p.id);
@@ -315,12 +458,23 @@ export function toGedcom(
 
 /** Existing person who is very likely the same as an imported one: same name, compatible birth year. */
 export function findMatch(p: ParsedPerson, existing: Person[]): Person | undefined {
-  const key = (x: Person | ParsedPerson) =>
-    fullName(x).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
-  const name = key(p);
+  const normalize = (text: string) =>
+    text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const names = (x: Person | ParsedPerson) =>
+    [
+      fullName(x),
+      ...String(x.metadata?.aliases ?? '')
+        .split(/\r?\n/)
+        .map((a) => a.trim())
+        .filter(Boolean),
+    ]
+      .map(normalize)
+      .filter(Boolean);
+  const mine = names(p);
+  if (mine.length === 0) return undefined;
   const year = parseDate(p.date_of_birth)?.year;
   const matches = existing.filter((e) => {
-    if (!name || key(e) !== name) return false;
+    if (!names(e).some((n) => mine.includes(n))) return false;
     const other = parseDate(e.date_of_birth)?.year;
     return !year || !other || Math.abs(year - other) <= 1;
   });

@@ -25,12 +25,16 @@ import { Loader2, SaveIcon, UploadIcon, Trash2Icon } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
+import { CustomFieldsPanel } from '@/components/custom-fields';
 import { MembersPanel } from '@/components/members-panel';
 import { treeApi, uploadCoverImage, type Tree } from '@/lib/api';
 
 export const Route = createFileRoute('/_shell/tree/$id_/settings')({
-  validateSearch: (search: Record<string, unknown>): { tab?: 'members' } => ({
-    tab: search.tab === 'members' ? 'members' : undefined,
+  validateSearch: (search: Record<string, unknown>): { tab?: 'members' | 'fields' } => ({
+    tab:
+      search.tab === 'members' || search.tab === 'fields'
+        ? (search.tab as 'members' | 'fields')
+        : undefined,
   }),
   component: TreeSettingsPage,
 });
@@ -192,6 +196,7 @@ function TreeSettingsPage() {
         <Tabs defaultValue={tab} className="w-full">
           <TabsList>
             <TabsTrigger value="general">General</TabsTrigger>
+            {isOwner && <TabsTrigger value="fields">Custom Fields</TabsTrigger>}
             {isOwner && <TabsTrigger value="members">Members</TabsTrigger>}
             {isOwner && <TabsTrigger value="danger">Danger Zone</TabsTrigger>}
           </TabsList>
@@ -291,6 +296,12 @@ function TreeSettingsPage() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {isOwner && (
+            <TabsContent value="fields" className="mt-4">
+              <CustomFieldsPanel treeId={id} />
+            </TabsContent>
+          )}
 
           {isOwner && (
             <TabsContent value="members" className="mt-4">

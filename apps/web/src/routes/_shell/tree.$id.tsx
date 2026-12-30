@@ -27,6 +27,7 @@ import { Canvas, centerCard } from '@/components/tree/canvas';
 import { Chat, useUnread } from '@/components/tree/chat';
 import { LineMenu, Menu, type MenuRequest } from '@/components/tree/context-menu';
 import { DuplicatesDialog } from '@/components/tree/duplicates';
+import { FamilyBook } from '@/components/tree/family-book';
 import { FanChart } from '@/components/tree/fan-chart';
 import { Inspector } from '@/components/tree/inspector';
 import { Stories } from '@/components/tree/memories';
@@ -102,6 +103,7 @@ function TreePage() {
   const [duplicates, setDuplicates] = useState<{ person?: Person } | null>(null);
   const closeDuplicates = useCallback(() => setDuplicates(null), []);
   const [printing, setPrinting] = useState(false);
+  const [booking, setBooking] = useState(false);
   const [inviting, setInviting] = useState(false);
 
   const go = useCallback(
@@ -229,6 +231,7 @@ function TreePage() {
     [addParent, addChild, quickAdd, remove, select],
   );
   const closePrint = useCallback(() => setPrinting(false), []);
+  const closeBook = useCallback(() => setBooking(false), []);
 
   const locate = useCallback(
     (personId: string) => {
@@ -381,6 +384,7 @@ function TreePage() {
           <FilesMenu
             onDuplicates={() => setDuplicates({})}
             onPrint={empty ? undefined : () => setPrinting(true)}
+            onBook={empty ? undefined : () => setBooking(true)}
           />
           {tree?.user_role === 'owner' && (
             <PrimaryButton
@@ -549,6 +553,7 @@ function TreePage() {
         <InviteDialog treeId={id} treeName={tree.name} onClose={() => setInviting(false)} />
       )}
       {printing && <PrintStudio onClose={closePrint} />}
+      {booking && <FamilyBook onClose={closeBook} />}
     </div>
   );
 }
@@ -609,7 +614,15 @@ function TreeName() {
   );
 }
 
-function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrint?: () => void }) {
+function FilesMenu({
+  onDuplicates,
+  onPrint,
+  onBook,
+}: {
+  onDuplicates: () => void;
+  onPrint?: () => void;
+  onBook?: () => void;
+}) {
   const { treeId, tree, data, canEdit, isMember, setTree } = useTree();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -641,7 +654,7 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
   };
   const url = `${window.location.origin}/tree/${treeId}`;
   const gedcom = (version: '5.5.1' | '7.0') =>
-    download(toGedcom(data.persons, data.relationships, version), `${tree.name}.ged`);
+    download(toGedcom(data.persons, data.relationships, version, data.sources), `${tree.name}.ged`);
   const copy = async (text: string, what: string) => {
     if (!tree.is_public && tree.user_role === 'owner') {
       if (!confirm('This tree is private. Let anyone with the link view it?')) return;
@@ -688,6 +701,18 @@ function FilesMenu({ onDuplicates, onPrint }: { onDuplicates: () => void; onPrin
               }}
             >
               <PrinterIcon className="size-4 text-[#2F5D4A]" /> Print and export
+            </button>
+          )}
+          {onBook && (
+            <button
+              type="button"
+              className={item}
+              onClick={() => {
+                setOpen(false);
+                onBook();
+              }}
+            >
+              <BookOpenIcon className="size-4 text-[#7D6B3D]" /> Family book
             </button>
           )}
           <button type="button" className={item} onClick={() => attempt(() => copy(url, 'Link'))}>

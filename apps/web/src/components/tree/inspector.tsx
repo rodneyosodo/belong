@@ -22,6 +22,7 @@ import { PARENT_KINDS, parentKind } from './context-menu';
 import { History } from './history';
 import { AttachButton, MediaTile, MemoryDialog, timeline, TimelineEntry } from './memories';
 import type { Side } from './person-card';
+import { SourcesSection } from './sources';
 import {
   CLANS_LIST,
   CommitInput,
@@ -61,7 +62,7 @@ export function Inspector({
   onNameFocused: () => void;
 }) {
   const tree = useTree();
-  const { family, canEdit, isMember, treeId, updatePerson, memories, places, media } = tree;
+  const { family, canEdit, isMember, treeId, updatePerson, memories, places, media, fields } = tree;
   const [tab, setTab] = useState<'about' | 'family' | 'timeline' | 'history'>('about');
   const [editing, setEditing] = useState<Memory | 'new' | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -292,7 +293,11 @@ export function Inspector({
             {!pet && (
               <details
                 className="group/details"
-                open={!canEdit || MORE_DETAILS.some(([k]) => person.metadata[k])}
+                open={
+                  !canEdit ||
+                  MORE_DETAILS.some(([k]) => person.metadata[k]) ||
+                  fields.some((f) => person.metadata[f.key])
+                }
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg py-1 text-sm font-medium text-[#2D2926]">
                   More details
@@ -303,20 +308,44 @@ export function Inspector({
                     ([key]) =>
                       (canEdit || text(key)) && (key !== 'death_place' || isDeceased(person)),
                   ).map(([key, label]) => (
-                    <Field key={key} label={label}>
-                      {(id) => (
-                        <CommitInput
-                          id={id}
-                          disabled={!canEdit}
-                          value={text(key)}
-                          onCommit={setMeta(key)}
-                        />
-                      )}
-                    </Field>
+                    <div key={key} className={key === 'aliases' ? 'col-span-2' : undefined}>
+                      <Field
+                        label={label}
+                        hint={key === 'aliases' ? 'One name per line' : undefined}
+                      >
+                        {(id) => (
+                          <CommitInput
+                            id={id}
+                            multiline={key === 'aliases'}
+                            disabled={!canEdit}
+                            placeholder={
+                              key === 'aliases' ? 'Birth, married, nick or other names' : undefined
+                            }
+                            value={text(key)}
+                            onCommit={setMeta(key)}
+                          />
+                        )}
+                      </Field>
+                    </div>
                   ))}
+                  {fields
+                    .filter((f) => canEdit || person.metadata[f.key])
+                    .map((f) => (
+                      <Field key={f.id} label={f.label} hint={f.hint || undefined}>
+                        {(id) => (
+                          <CommitInput
+                            id={id}
+                            disabled={!canEdit}
+                            value={text(f.key)}
+                            onCommit={setMeta(f.key)}
+                          />
+                        )}
+                      </Field>
+                    ))}
                 </div>
               </details>
             )}
+            {!pet && <SourcesSection person={person} />}
             {files.length > 0 && (
               <div className="grid grid-cols-3 gap-2">
                 {files.map((m) => (

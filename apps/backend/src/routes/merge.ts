@@ -16,6 +16,7 @@ type Undo = {
   memories: { id: string; shared: boolean }[];
   residences: string[];
   media: string[];
+  sources: string[];
   pets: string[];
 };
 
@@ -53,6 +54,7 @@ async function merge(treeId: string, userId: string, keptId: string, body: any) 
       memories: [],
       residences: [],
       media: [],
+      sources: [],
       pets: [],
     };
     await mergeRelationships(db, treeId, keptId, removedId, undo);
@@ -77,6 +79,11 @@ async function merge(treeId: string, userId: string, keptId: string, body: any) 
       );
       undo[table] = moved.rows.map((r) => r.id);
     }
+    const movedSources = await db.query(
+      `UPDATE sources SET person_id = $1 WHERE person_id = $2 RETURNING id`,
+      [keptId, removedId],
+    );
+    undo.sources = movedSources.rows.map((r) => r.id);
     const pets = await db.query(
       `UPDATE persons SET metadata = metadata || jsonb_build_object('owner_id', $1::text)
        WHERE organization_id = $3 AND metadata->>'owner_id' = $2 RETURNING id`,
@@ -233,6 +240,11 @@ async function undoMerge(treeId: string, userId: string, mergeId: string) {
         undo[table],
       ]);
     }
+    await db.query(`UPDATE sources SET person_id = $1 WHERE person_id = $2 AND id = ANY($3)`, [
+      removedId,
+      keptId,
+      undo.sources ?? [],
+    ]);
     await db.query(
       `UPDATE persons SET metadata = metadata || jsonb_build_object('owner_id', $1::text)
        WHERE id = ANY($2) AND metadata->>'owner_id' = $3`,

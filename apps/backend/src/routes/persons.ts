@@ -2,6 +2,7 @@ import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
 import { pool, transaction } from '../lib/db';
+import { fieldKey, fieldLabel, RESERVED_METADATA } from '../lib/fields';
 import { diffPerson, recordHistory, recordRelationship, type Db } from '../lib/history';
 
 export const toPerson = (r: any) => ({
@@ -526,6 +527,7 @@ type ImportBody = {
     date_of_death?: string;
     is_deceased?: boolean;
     metadata?: Record<string, unknown>;
+    sources?: { title?: string; url?: string; note?: string }[];
   }[];
   /** person_a_id and person_b_id are indexes into `persons`. */
   relationships: {
@@ -573,6 +575,52 @@ async function importPeople(treeId: string, userId: string, body: ImportBody) {
        FROM jsonb_to_recordset($3::jsonb) AS t(id uuid, first_name text, last_name text, gender text, birth_date text, death_date text, is_deceased boolean, metadata jsonb)`,
       [treeId, importId, JSON.stringify(added), userId],
     );
+
+    // Custom details that arrived as GEDCOM FACT/TYPE become editable fields on this tree.
+    const customKeys = new Set<string>();
+    for (const row of rows) {
+      for (const [key, value] of Object.entries(row.metadata ?? {})) {
+        if (!value || RESERVED_METADATA.has(key)) continue;
+        const normalized = fieldKey(key);
+        if (normalized) customKeys.add(normalized);
+      }
+    }
+    for (const key of customKeys) {
+      await db.query(
+        `INSERT INTO tree_fields (organization_id, key, label, position)
+         SELECT $1, $2, $3,
+           (SELECT COALESCE(max(position), 0) + 1 FROM tree_fields WHERE organization_id = $1)
+         WHERE NOT EXISTS (
+           SELECT 1 FROM tree_fields WHERE organization_id = $1 AND key = $2
+         )
+         ON CONFLICT (organization_id, key) DO NOTHING`,
+        [treeId, key, fieldLabel(key)],
+      );
+    }
+
+    const sourceRows = body.persons.flatMap((p, i) =>
+      (Array.isArray(p.sources) ? p.sources : []).flatMap((s) => {
+        const title = str(s?.title, 300);
+        if (!title) return [];
+        return [
+          {
+            id: crypto.randomUUID(),
+            person_id: ids[i],
+            title,
+            url: str(s.url, 1000),
+            note: str(s.note, 10_000),
+          },
+        ];
+      }),
+    );
+    if (sourceRows.length > 0) {
+      await db.query(
+        `INSERT INTO sources (id, organization_id, person_id, import_id, created_by, title, url, note)
+         SELECT id, $1, person_id, $2, $3, title, url, note
+         FROM jsonb_to_recordset($4::jsonb) AS t(id uuid, person_id uuid, title text, url text, note text)`,
+        [treeId, importId, userId, JSON.stringify(sourceRows)],
+      );
+    }
 
     // Remember which fields were empty, so undoing the import can empty them again.
     const filled: { id: string; columns: string[]; keys: string[]; deceased: boolean }[] = [];
@@ -654,6 +702,10 @@ async function undoImport(treeId: string, importId: string) {
         [importId, treeId],
       );
     }
+    await db.query(`DELETE FROM sources WHERE import_id = $1 AND organization_id = $2`, [
+      importId,
+      treeId,
+    ]);
     await db.query(`DELETE FROM person_history WHERE ref = $1 AND organization_id = $2`, [
       importId,
       treeId,

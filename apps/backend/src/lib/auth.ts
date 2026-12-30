@@ -93,6 +93,7 @@ export const auth = betterAuth({
           'media',
           'person_history',
           'person_merges',
+          'sources',
         ]) {
           await pool.query(`UPDATE ${table} SET created_by = $1 WHERE created_by = $2`, ids);
         }
