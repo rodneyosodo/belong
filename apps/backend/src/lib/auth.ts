@@ -201,10 +201,24 @@ const sessionResponseCache = new Map<
 let cacheGeneration = 0;
 
 /**
+ * API keys are validated per request (so quota and revocation always apply); keep them out of
+ * both session caches.
+ */
+function usesApiKey(headers: Headers) {
+  if (headers.get('x-api-key')) return true;
+  const authorization = headers.get('authorization');
+  return (
+    !!authorization?.toLowerCase().startsWith('bearer ') &&
+    authorization.slice(7).trim().startsWith('belong_')
+  );
+}
+
+/**
  * Key by every credential better-auth could authenticate, so unrelated cookies (analytics,
  * CDN) don't split the cache and a shared header can't reuse another user's session.
  */
-function sessionCacheKey(headers: Headers) {
+export function sessionCacheKey(headers: Headers) {
+  if (usesApiKey(headers)) return '';
   const parts: string[] = [];
   const cookie = headers.get('cookie');
   if (cookie) {

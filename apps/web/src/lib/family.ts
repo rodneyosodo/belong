@@ -194,6 +194,32 @@ export class Family {
     if (sibling && (!best || (best[0] === 1 && best[1] === 1))) {
       return (sibling.half ? 'half-' : '') + word(gender, 'brother', 'sister', 'sibling');
     }
+    // Declared sibling links connect people indirectly even when no parent is recorded.
+    let viaSibling: [number, number] | null = null;
+    for (const sib of this.declaredSiblings.get(id) ?? []) {
+      const down = this.descendants(sib.id).get(other);
+      if (down !== undefined && down > 0) {
+        viaSibling = [1, down + 1];
+        break;
+      }
+      const up = this.ancestors(sib.id).get(other);
+      if (up !== undefined && up > 0) {
+        viaSibling = [up, 0];
+        break;
+      }
+    }
+    if (!viaSibling) {
+      for (const [ancestor, up] of this.ancestors(id)) {
+        if (ancestor === id) continue;
+        if (this.declaredSiblings.get(ancestor)?.some((s) => s.id === other)) {
+          viaSibling = [up + 1, 1];
+          break;
+        }
+      }
+    }
+    if (viaSibling && (!best || viaSibling[0] + viaSibling[1] < best[0] + best[1])) {
+      best = viaSibling;
+    }
     if (!best) return null;
     return describe(best[0], best[1], gender);
   }

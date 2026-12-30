@@ -70,7 +70,12 @@ function compareDates(x: FamilyDate | null, y: FamilyDate | null) {
   const vague = !!(x.qualifier || y.qualifier || x.decade || y.decade);
   const exact = !vague && !!x.day && x.year === y.year && x.month === y.month && x.day === y.day;
   const clash =
-    !vague && x.year === y.year && !!x.month && !!y.month && x.month !== y.month && !!x.day;
+    !vague &&
+    x.year === y.year &&
+    !!x.month &&
+    !!y.month &&
+    x.month !== y.month &&
+    (!!x.day || !!y.day);
   return { apart: Math.abs(x.year - y.year), limit: vague ? 10 : 2, vague, exact, clash };
 }
 
@@ -137,7 +142,12 @@ export function findDuplicates(family: Family, distinct: Set<string>): Duplicate
     const card = cardOf(p);
     if (card.firsts.length === 0) continue;
     for (const f of card.firsts) {
-      for (const key of new Set([f, f.slice(0, 2), f.slice(1)])) {
+      // Index exact names and every one-letter deletion, so any single edit or swap
+      // accepted by `nearly` still puts both cards in a shared bucket.
+      const keys = new Set<string>([f]);
+      for (let i = 0; i < f.length; i++) keys.add(`${f.slice(0, i)}${f.slice(i + 1)}`);
+      for (const key of keys) {
+        if (!key) continue;
         const list = groups.get(key);
         if (list) list.push(card);
         else groups.set(key, [card]);

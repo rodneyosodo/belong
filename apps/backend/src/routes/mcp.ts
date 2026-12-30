@@ -36,6 +36,54 @@ const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const jsonType = (value: unknown) => {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+};
+
+/** Small JSON-Schema check for the schema subset used by the MCP tools. */
+const validateSchema = (schema: unknown, value: unknown, path: string): string | null => {
+  if (!isObject(schema)) return null;
+  if (schema.type !== undefined) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actual = jsonType(value);
+    const matches = types.some((type) =>
+      type === 'integer' ? typeof value === 'number' && Number.isInteger(value) : type === actual,
+    );
+    if (!matches) return `${path} must be ${types.join(' or ')}`;
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+    return `${path} must be one of: ${schema.enum.join(', ')}`;
+  }
+  if (Array.isArray(value) && isObject(schema.items)) {
+    for (const [index, item] of value.entries()) {
+      const issue = validateSchema(schema.items, item, `${path}[${index}]`);
+      if (issue) return issue;
+    }
+  }
+  if (isObject(value)) {
+    const properties = isObject(schema.properties) ? schema.properties : {};
+    if (Array.isArray(schema.required)) {
+      for (const key of schema.required) {
+        if (!(key in value)) return `${path}.${key} is required`;
+      }
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (key in properties) {
+        const issue = validateSchema(properties[key], child, `${path}.${key}`);
+        if (issue) return issue;
+      } else if (schema.additionalProperties === false) {
+        return `${path}.${key} is not allowed`;
+      } else if (isObject(schema.additionalProperties)) {
+        const issue = validateSchema(schema.additionalProperties, child, `${path}.${key}`);
+        if (issue) return issue;
+      }
+    }
+  }
+  return null;
+};
+
 const tool = (
   name: string,
   description: string,
@@ -99,7 +147,16 @@ const apiCall = async (
   opts: { raw?: boolean } = {},
 ): Promise<{ data: any; headers: Headers; status: number }> => {
   const headers = new Headers();
-  for (const name of ['authorization', 'cookie', 'x-api-key', 'user-agent', 'origin']) {
+  for (const name of [
+    'authorization',
+    'cookie',
+    'x-api-key',
+    'user-agent',
+    'origin',
+    'x-forwarded-for',
+    'x-real-ip',
+    'forwarded',
+  ]) {
     const value = ctx.request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -148,7 +205,12 @@ const apiCall = async (
 const apiData = <T = any>(ctx: ToolContext, method: string, path: string, body?: unknown) =>
   apiCall(ctx, method, path, body).then((result) => result.data as T);
 
-const enc = (value: string) => encodeURIComponent(value);
+const enc = (value: string) => {
+  if (!value || value === '.' || value === '..' || value.includes('/') || value.includes('\\')) {
+    throw new ToolError('Invalid id or token');
+  }
+  return encodeURIComponent(value);
+};
 
 const treePath = (treeId: string, suffix = '') => `/api/trees/${enc(treeId)}${suffix}`;
 
@@ -556,7 +618,7 @@ const tools: ToolDef[] = [
         name: { type: 'string' },
         enabled: { type: 'boolean' },
         expires_in_days: {
-          type: 'number',
+          type: ['number', 'null'],
           description: 'Days until expiry (1-365), or null for no expiry',
         },
         metadata: { type: 'object', additionalProperties: true },
@@ -1387,12 +1449,18 @@ const tools: ToolDef[] = [
           metadata: current.metadata,
         });
       } catch (err) {
-        await apiData(
-          ctx,
-          'POST',
-          treePath(treeId, `/relationships/${enc(relationshipId)}/restore`),
-          {},
-        ).catch(() => {});
+        try {
+          await apiData(
+            ctx,
+            'POST',
+            treePath(treeId, `/relationships/${enc(relationshipId)}/restore`),
+            {},
+          );
+        } catch (restoreErr) {
+          throw new ToolError(
+            `Could not create the replacement relationship (${err instanceof Error ? err.message : String(err)}). Restoring relationship ${relationshipId} also failed (${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}); restore it with relationship_restore.`,
+          );
+        }
         throw err;
       }
     },
@@ -1652,7 +1720,14 @@ const tools: ToolDef[] = [
     async (args, ctx) => {
       const mediaId = needString(args, 'media_id');
       const headers = new Headers();
-      for (const name of ['authorization', 'cookie', 'x-api-key']) {
+      for (const name of [
+        'authorization',
+        'cookie',
+        'x-api-key',
+        'x-forwarded-for',
+        'x-real-ip',
+        'forwarded',
+      ]) {
         const value = ctx.request.headers.get(name);
         if (value) headers.set(name, value);
       }
@@ -2149,6 +2224,10 @@ const handleToolCall = async (params: unknown, ctx: ToolContext) => {
   if (!definition) throw new RpcError(-32602, `Unknown tool: ${params.name}`);
   const args = isObject(params.arguments) ? params.arguments : {};
   try {
+    const invalid = validateSchema(definition.inputSchema, args, 'arguments');
+    if (invalid) {
+      return { isError: true, content: [{ type: 'text', text: `Invalid arguments: ${invalid}` }] };
+    }
     const result = await definition.handler(args, ctx);
     return toolResult(result);
   } catch (err) {
@@ -2234,7 +2313,8 @@ const jsonResponse = (body: unknown, status = 200) =>
 const corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'POST, GET, DELETE, OPTIONS',
-  'access-control-allow-headers': 'Content-Type, Authorization, Accept, Mcp-Session-Id',
+  'access-control-allow-headers':
+    'Content-Type, Authorization, Accept, x-api-key, Mcp-Session-Id, mcp-protocol-version',
   'access-control-expose-headers': 'Mcp-Session-Id',
 };
 

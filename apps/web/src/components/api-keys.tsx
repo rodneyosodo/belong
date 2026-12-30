@@ -52,13 +52,18 @@ export function ApiKeysCard() {
   const [newKey, setNewKey] = useState<NewKey | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error: listError } = await authClient.apiKey.list();
-    if (listError) {
-      toast.error(listError.message ?? 'Failed to load API keys');
-      setKeys([]);
-      return;
+    try {
+      const { data, error: listError } = await authClient.apiKey.list();
+      if (listError) {
+        toast.error(listError.message ?? 'Failed to load API keys');
+        setKeys((previous) => previous ?? []);
+        return;
+      }
+      setKeys(data?.apiKeys ?? []);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load API keys');
+      setKeys((previous) => previous ?? []);
     }
-    setKeys(data?.apiKeys ?? []);
   }, []);
 
   useEffect(() => {
@@ -70,39 +75,49 @@ export function ApiKeysCard() {
     const label = name.trim();
     if (!label) return;
     setCreating(true);
-    const { data, error: createError } = await authClient.apiKey.create({
-      name: label,
-      expiresIn: Number(days) * 86_400,
-    });
-    setCreating(false);
-    if (createError || !data?.key) {
-      toast.error(createError?.message ?? 'Failed to create API key');
-      return;
+    try {
+      const { data, error: createError } = await authClient.apiKey.create({
+        name: label,
+        expiresIn: Number(days) * 86_400,
+      });
+      if (createError || !data?.key) {
+        toast.error(createError?.message ?? 'Failed to create API key');
+        return;
+      }
+      setNewKey({
+        id: data.id,
+        key: data.key,
+        name: data.name ?? label,
+        expiresAt: data.expiresAt ?? null,
+      });
+      setName('');
+      await load();
+      toast.success('API key created');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create API key');
+    } finally {
+      setCreating(false);
     }
-    setNewKey({
-      id: data.id,
-      key: data.key,
-      name: data.name ?? label,
-      expiresAt: data.expiresAt ?? null,
-    });
-    setName('');
-    await load();
-    toast.success('API key created');
   };
 
   const toggleKey = async (key: ApiKeyRow) => {
     setBusyId(key.id);
-    const { error: updateError } = await authClient.apiKey.update({
-      keyId: key.id,
-      enabled: !key.enabled,
-    });
-    setBusyId(null);
-    if (updateError) {
-      toast.error(updateError.message ?? 'Failed to update API key');
-      return;
+    try {
+      const { error: updateError } = await authClient.apiKey.update({
+        keyId: key.id,
+        enabled: !key.enabled,
+      });
+      if (updateError) {
+        toast.error(updateError.message ?? 'Failed to update API key');
+        return;
+      }
+      await load();
+      toast.success(key.enabled ? 'API key disabled' : 'API key enabled');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update API key');
+    } finally {
+      setBusyId(null);
     }
-    await load();
-    toast.success(key.enabled ? 'API key disabled' : 'API key enabled');
   };
 
   const deleteKey = async (key: ApiKeyRow) => {
@@ -112,15 +127,20 @@ export function ApiKeysCard() {
       return;
     }
     setBusyId(key.id);
-    const { error: deleteError } = await authClient.apiKey.delete({ keyId: key.id });
-    setBusyId(null);
-    if (deleteError) {
-      toast.error(deleteError.message ?? 'Failed to revoke API key');
-      return;
+    try {
+      const { error: deleteError } = await authClient.apiKey.delete({ keyId: key.id });
+      if (deleteError) {
+        toast.error(deleteError.message ?? 'Failed to revoke API key');
+        return;
+      }
+      if (newKey?.id === key.id) setNewKey(null);
+      await load();
+      toast.success('API key revoked');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to revoke API key');
+    } finally {
+      setBusyId(null);
     }
-    if (newKey?.id === key.id) setNewKey(null);
-    await load();
-    toast.success('API key revoked');
   };
 
   const copyKey = async () => {

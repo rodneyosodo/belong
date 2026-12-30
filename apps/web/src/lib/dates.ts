@@ -30,7 +30,7 @@ export function parseDate(input?: string): FamilyDate | null {
   let text = (input ?? '').trim();
   let qualifier: FamilyDate['qualifier'] = '';
   const prefix = text.match(
-    /^(c\.?|ca\.?|circa|about|abt\.?|est\.?|cal\.?|before|bef\.?|after|aft\.?|~)\s*(?=\d|[a-z]{3})/i,
+    /^(circa|about|before|after|ca\.?|c\.?|abt\.?|bef\.?|aft\.?|est\.?|cal\.?|~)\s*(?=\d|[a-z]{3})/i,
   );
   if (prefix) {
     const p = prefix[1].toLowerCase();

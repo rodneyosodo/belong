@@ -68,7 +68,13 @@ const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
       origin: new URL(frontendUrl).origin,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       credentials: true,
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-api-key',
+        'Mcp-Session-Id',
+        'mcp-protocol-version',
+      ],
       // Let browsers reuse the preflight result instead of paying a round trip before every write.
       maxAge: 86_400,
     }),
