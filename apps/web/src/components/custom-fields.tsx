@@ -1,13 +1,19 @@
+import { Button } from '@workspace/ui/components/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@workspace/ui/components/card';
+import { Input } from '@workspace/ui/components/input';
+import { Label } from '@workspace/ui/components/label';
 import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { errorText } from '@/hooks/use-tree';
 import { fieldApi, type TreeField } from '@/lib/api';
-import { Button } from '@workspace/ui/components/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
 
 /** Owner-defined detail fields, such as a house, a naming tradition or a community. */
 export function CustomFieldsPanel({ treeId }: { treeId: string }) {
@@ -95,7 +101,10 @@ export function CustomFieldsPanel({ treeId }: { treeId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <form onSubmit={add} className="flex flex-col gap-3 rounded-xl border border-[#D6D0BE] bg-[#FBFAF5] p-3">
+        <form
+          onSubmit={add}
+          className="flex flex-col gap-3 rounded-xl border border-[#D6D0BE] bg-[#FBFAF5] p-3"
+        >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="custom-field-label">Field name</Label>

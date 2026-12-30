@@ -654,10 +654,7 @@ function FilesMenu({
   };
   const url = `${window.location.origin}/tree/${treeId}`;
   const gedcom = (version: '5.5.1' | '7.0') =>
-    download(
-      toGedcom(data.persons, data.relationships, version, data.sources),
-      `${tree.name}.ged`,
-    );
+    download(toGedcom(data.persons, data.relationships, version, data.sources), `${tree.name}.ged`);
   const copy = async (text: string, what: string) => {
     if (!tree.is_public && tree.user_role === 'owner') {
       if (!confirm('This tree is private. Let anyone with the link view it?')) return;

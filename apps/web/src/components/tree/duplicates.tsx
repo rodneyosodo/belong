@@ -165,9 +165,7 @@ function MergeDialog({
 
   const mergeFields = [
     ...MERGE_FIELDS,
-    ...treeFields
-      .map((f) => `metadata.${f.key}`)
-      .filter((f) => !MERGE_FIELDS.includes(f)),
+    ...treeFields.map((f) => `metadata.${f.key}`).filter((f) => !MERGE_FIELDS.includes(f)),
   ];
   const fieldDefs = treeFields.map((f) => ({ key: f.key, label: f.label }));
   const fields = mergeFields.map((f) => ({
@@ -260,8 +258,8 @@ function MergeDialog({
       ))}
       {gained.length > 0 && (
         <p className="text-sm text-[#5E5954]">
-          Filled in from the other card:{' '}
-          {gained.map(({ label }) => label.toLowerCase()).join(', ')}.
+          Filled in from the other card: {gained.map(({ label }) => label.toLowerCase()).join(', ')}
+          .
         </p>
       )}
       <div className="flex justify-between gap-2">

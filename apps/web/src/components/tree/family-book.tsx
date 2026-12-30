@@ -3,12 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { errorText, useTree } from '@/hooks/use-tree';
-import {
-  buildBook,
-  DEFAULT_BOOK_OPTIONS,
-  STORY_TYPE_LABELS,
-  type BookOptions,
-} from '@/lib/book';
+import { buildBook, DEFAULT_BOOK_OPTIONS, STORY_TYPE_LABELS, type BookOptions } from '@/lib/book';
 import { loadBookImages, makeBookPdf } from '@/lib/book-pdf';
 import { formatDate } from '@/lib/dates';
 import { download } from '@/lib/scene';
@@ -48,7 +43,9 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (!data) return;
-    loadBookImages(data.persons).then(setImages).catch(() => {});
+    loadBookImages(data.persons)
+      .then(setImages)
+      .catch(() => {});
   }, [data]);
 
   useEffect(() => {
@@ -201,9 +198,7 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
 
       <aside className="flex max-h-[50svh] w-full flex-col border-t border-[#D6D0BE] bg-[#FBFAF5] md:max-h-none md:w-80 md:border-t-0 md:border-l">
         <header className="flex items-center justify-between p-4 pb-2">
-          <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">
-            Family book
-          </h2>
+          <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">Family book</h2>
           <IconButton label="Close" onClick={onClose}>
             <XIcon className="size-4" />
           </IconButton>
@@ -231,10 +226,13 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
             <strong className="text-[#2D2926]">
               {model.counts.people} {model.counts.people === 1 ? 'chapter' : 'chapters'}
             </strong>
-            {model.counts.stories > 0 && `, ${model.counts.stories} ${model.counts.stories === 1 ? 'story' : 'stories'}`}
-            {model.counts.sources > 0 && `, ${model.counts.sources} ${model.counts.sources === 1 ? 'source' : 'sources'}`}
-            {model.counts.places > 0 && `, ${model.counts.places} ${model.counts.places === 1 ? 'place' : 'places'}`}.
-            The cover, contents and chapters are generated as an A4 PDF.
+            {model.counts.stories > 0 &&
+              `, ${model.counts.stories} ${model.counts.stories === 1 ? 'story' : 'stories'}`}
+            {model.counts.sources > 0 &&
+              `, ${model.counts.sources} ${model.counts.sources === 1 ? 'source' : 'sources'}`}
+            {model.counts.places > 0 &&
+              `, ${model.counts.places} ${model.counts.places === 1 ? 'place' : 'places'}`}
+            . The cover, contents and chapters are generated as an A4 PDF.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 border-t border-[#D6D0BE] p-4">

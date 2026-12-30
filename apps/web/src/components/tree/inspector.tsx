@@ -62,8 +62,7 @@ export function Inspector({
   onNameFocused: () => void;
 }) {
   const tree = useTree();
-  const { family, canEdit, isMember, treeId, updatePerson, memories, places, media, fields } =
-    tree;
+  const { family, canEdit, isMember, treeId, updatePerson, memories, places, media, fields } = tree;
   const [tab, setTab] = useState<'about' | 'family' | 'timeline' | 'history'>('about');
   const [editing, setEditing] = useState<Memory | 'new' | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -319,7 +318,9 @@ export function Inspector({
                             id={id}
                             multiline={key === 'aliases'}
                             disabled={!canEdit}
-                            placeholder={key === 'aliases' ? 'Birth, married, nick or other names' : undefined}
+                            placeholder={
+                              key === 'aliases' ? 'Birth, married, nick or other names' : undefined
+                            }
                             value={text(key)}
                             onCommit={setMeta(key)}
                           />

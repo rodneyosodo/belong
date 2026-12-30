@@ -101,8 +101,7 @@ const customKey = (type: string) => {
   return /^[a-z]/.test(key) ? key : key ? `field_${key}`.slice(0, 40) : '';
 };
 
-const noteValue = (node: Record_ | undefined) =>
-  (node?.value ?? '').replaceAll('@@', '@').trim();
+const noteValue = (node: Record_ | undefined) => (node?.value ?? '').replaceAll('@@', '@').trim();
 
 export function toGedcomDate(date: string): string {
   const d = parseDate(date);
@@ -144,8 +143,9 @@ export function parseGedcom(text: string): ParsedGedcom {
     const nameNodes = r.children.filter((c) => c.tag === 'NAME');
     const nameType = (n: Record_) => valueAt(n, 'TYPE').toLowerCase();
     const primaryName =
-      nameNodes.find((n) => !['aka', 'nick', 'nickname', 'married', 'maiden'].includes(nameType(n))) ??
-      nameNodes[0];
+      nameNodes.find(
+        (n) => !['aka', 'nick', 'nickname', 'married', 'maiden'].includes(nameType(n)),
+      ) ?? nameNodes[0];
     const readName = (n: Record_ | undefined) => {
       const raw = n?.value ?? '';
       const slashed = raw.match(/^([^/]*)\/([^/]*)\/?(.*)$/);
@@ -289,9 +289,7 @@ export function toGedcom(
   const persons = allPersons.filter((p) => !isPet(p));
   const family = new Family(persons, relationships);
   const xref = new Map(persons.map((p, i) => [p.id, `@I${i + 1}@`]));
-  const sources = allSources.filter(
-    (s) => xref.has(s.person_id) && s.title.trim().length > 0,
-  );
+  const sources = allSources.filter((s) => xref.has(s.person_id) && s.title.trim().length > 0);
   const sourceXref = new Map(sources.map((s, i) => [s.id, `@S${i + 1}@`]));
   const v7 = version === '7.0';
   const lines: string[] = [];

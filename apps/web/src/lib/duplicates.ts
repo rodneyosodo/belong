@@ -55,7 +55,9 @@ const cardOf = (p: Person): Card => {
     first,
     firsts: [...new Set([...words, ...aliasFirsts].filter(Boolean))],
     lasts: [
-      ...new Set([clean(p.last_name), clean(p.metadata.maiden_name), ...aliasLasts].filter(Boolean)),
+      ...new Set(
+        [clean(p.last_name), clean(p.metadata.maiden_name), ...aliasLasts].filter(Boolean),
+      ),
     ],
     born: parseDate(p.date_of_birth),
     died: parseDate(p.date_of_death),
