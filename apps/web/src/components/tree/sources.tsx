@@ -27,14 +27,17 @@ export function SourcesSection({ person }: { person: Person }) {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !editing) return;
     setSaving(true);
     try {
       const data = { title: title.trim(), url: url.trim(), note: note.trim() };
       if (editing === 'new') await sourceApi.create(treeId, { person_id: person.id, ...data });
-      else if (editing) await sourceApi.update(treeId, editing.id, data);
-      await tree.refreshPeople();
+      else await sourceApi.update(treeId, editing.id, data);
+      // The write already succeeded: close the form before refreshing so a retry can't insert twice.
       setEditing(null);
+      await tree.refreshSources().catch((err) => {
+        toast.error(`Source saved, but the list could not refresh: ${errorText(err)}`);
+      });
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -46,7 +49,9 @@ export function SourcesSection({ person }: { person: Person }) {
     if (!confirm(`Remove the source “${source.title}”?`)) return;
     try {
       await sourceApi.delete(treeId, source.id);
-      await tree.refreshPeople();
+      await tree.refreshSources().catch((err) => {
+        toast.error(`Source removed, but the list could not refresh: ${errorText(err)}`);
+      });
     } catch (err) {
       toast.error(errorText(err));
     }

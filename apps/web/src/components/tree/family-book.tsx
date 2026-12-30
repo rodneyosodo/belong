@@ -1,5 +1,5 @@
 import { BookOpenIcon, DownloadIcon, PrinterIcon, XIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { errorText, useTree } from '@/hooks/use-tree';
@@ -22,7 +22,8 @@ const OPTIONS: [keyof BookOptions, string][] = [
 export function FamilyBook({ onClose }: { onClose: () => void }) {
   const { tree, family, memories, places, sources, fields, data } = useTree();
   const [options, setOptions] = useState<BookOptions>(DEFAULT_BOOK_OPTIONS);
-  const [images, setImages] = useState<Map<string, string>>(new Map());
+  const imagesPromise = useRef<Promise<Map<string, string>> | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState('');
 
   const model = useMemo(
@@ -43,15 +44,65 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (!data) return;
-    loadBookImages(data.persons)
-      .then(setImages)
-      .catch(() => {});
+    imagesPromise.current = loadBookImages(data.persons).catch(() => new Map<string, string>());
   }, [data]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const inerted: HTMLElement[] = [];
+    let node: HTMLElement | null = dialog;
+    while (node) {
+      const parent: HTMLElement | null = node.parentElement;
+      if (!parent || parent === document.body) break;
+      for (const sibling of Array.from(parent.children)) {
+        if (sibling !== node && sibling instanceof HTMLElement && !sibling.hasAttribute('inert')) {
+          sibling.setAttribute('inert', '');
+          inerted.push(sibling);
+        }
+      }
+      node = parent;
+    }
+    const focusable = () =>
+      [
+        ...dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((el) => el.offsetParent !== null);
+    focusable()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = focusable();
+      if (list.length === 0) {
+        e.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!dialog.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      for (const el of inerted) el.removeAttribute('inert');
+      if (opener?.isConnected) opener.focus();
+    };
   }, [onClose]);
 
   const run = async (label: string, job: () => Promise<void>) => {
@@ -65,15 +116,23 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const pdf = () => makeBookPdf(model, images, options);
+  const pdf = async () => {
+    const images =
+      options.photos && imagesPromise.current
+        ? await imagesPromise.current
+        : new Map<string, string>();
+    return makeBookPdf(model, images, options);
+  };
   const fileName = `${tree?.name ?? 'Family history'} - family book.pdf`;
   const first = model.chapters[0];
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Family book"
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex flex-col bg-[#E4DFCF] md:flex-row"
     >
       <div className="flex min-h-0 flex-1 justify-center overflow-y-auto p-4 md:p-8">

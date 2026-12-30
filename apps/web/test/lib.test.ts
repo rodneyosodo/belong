@@ -709,6 +709,95 @@ describe('gedcom', () => {
     ]);
   });
 
+  test.each(['5.5.1', '7.0'] as const)(
+    '%s round-trips @ signs, tribe fields and source details',
+    (version) => {
+      const ann = person('Ann', {
+        first_name: 'Ann',
+        last_name: 'Doe',
+        metadata: {
+          nickname: 'A@@B',
+          aliases: 'Alias @ Home',
+          clan: 'Abamucheka',
+          tribe: 'Marachi',
+          house: 'A@B',
+        },
+      });
+      const source = {
+        id: 's1',
+        tree_id: 't',
+        person_id: 'Ann',
+        title: 'Register @ home',
+        url: 'https://example.test/@@record',
+        note: 'See @note',
+        created_at: '',
+      };
+      const text = toGedcom([ann], [], version, [source]);
+      expect(text).toContain('2 TYPE belong:tribe');
+      const back = parseGedcom(text);
+      expect(back.persons[0].metadata).toEqual({
+        nickname: 'A@@B',
+        aliases: 'Alias @ Home',
+        clan: 'Abamucheka',
+        tribe: 'Marachi',
+        house: 'A@B',
+      });
+      expect(back.persons[0].sources).toEqual([
+        {
+          title: 'Register @ home',
+          url: 'https://example.test/@@record',
+          note: 'See @note',
+        },
+      ]);
+    },
+  );
+
+  test('FACT Species stays a custom fact, and citations keep their own notes', () => {
+    const { persons } = parseGedcom(
+      [
+        '0 HEAD',
+        '0 @I1@ INDI',
+        '1 NAME Ann /Doe/',
+        '1 FACT Homo sapiens',
+        '2 TYPE Species',
+        '1 FACT Archivist',
+        '2 TYPE Occupation',
+        '1 FACT Legacy',
+        '2 TYPE Tribe',
+        '1 SOUR @S1@',
+        '2 NOTE Citation page 4',
+        '0 @S1@ SOUR',
+        '1 TITL Parish register',
+        '1 NOTE Shared source note',
+        '0 TRLR',
+      ].join('\r\n'),
+    );
+    expect(persons[0].metadata).toEqual({
+      fact_species: 'Homo sapiens',
+      occupation: 'Archivist',
+      clan: 'Legacy',
+    });
+    expect(persons[0].metadata.species).toBeUndefined();
+    expect(persons[0].sources).toEqual([
+      {
+        title: 'Parish register',
+        url: '',
+        note: 'Shared source note\n\nCitation page 4',
+      },
+    ]);
+  });
+
+  test('custom field keys are stable after truncation', () => {
+    const type = `${'a'.repeat(39)} b`;
+    const { persons } = parseGedcom(
+      ['0 HEAD', '0 @I1@ INDI', '1 NAME Ann', '1 FACT Value', `2 TYPE ${type}`, '0 TRLR'].join(
+        '\r\n',
+      ),
+    );
+    expect(persons[0].metadata['a'.repeat(39)]).toBe('Value');
+    expect(Object.keys(persons[0].metadata)).toEqual(['a'.repeat(39)]);
+  });
+
   test('matches an imported person to an existing one', () => {
     const existing = [
       person('1', { first_name: 'Zoë', last_name: 'Doe', date_of_birth: '1900' }),

@@ -158,6 +158,12 @@ function useTreeState(treeId: string) {
     window.dispatchEvent(new Event('trees-changed'));
   }, [treeId, merge]);
 
+  /** Refreshes only citations, so optimistic person edits are never overwritten. */
+  const refreshSources = useCallback(async () => {
+    const sources = await sourceApi.list(treeId);
+    merge(() => ({ sources }));
+  }, [treeId, merge]);
+
   // Pick up what relatives changed while this tab was in the background.
   useEffect(() => {
     const onVisible = () => {
@@ -622,6 +628,7 @@ function useTreeState(treeId: string) {
     canEdit: role === 'owner' || role === 'admin',
     isMember: !!role && role !== 'public',
     refreshPeople,
+    refreshSources,
     history,
     undo: useCallback(() => step('undo'), [step]),
     redo: useCallback(() => step('redo'), [step]),

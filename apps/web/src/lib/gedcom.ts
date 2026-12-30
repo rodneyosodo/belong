@@ -97,9 +97,16 @@ const customKey = (type: string) => {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
-    .slice(0, 40);
-  return /^[a-z]/.test(key) ? key : key ? `field_${key}`.slice(0, 40) : '';
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  if (!key) return '';
+  return (/^[a-z]/.test(key) ? key : `field_${key}`).slice(0, 40).replace(/_+$/g, '');
 };
+
+const CUSTOM_FACT_PREFIX = 'belong:';
+
+/** Application-control metadata keys must never be set by an imported FACT. */
+const factTarget = (key: string) => (key === 'species' || key === 'owner_id' ? `fact_${key}` : key);
 
 const noteValue = (node: Record_ | undefined) => (node?.value ?? '').replaceAll('@@', '@').trim();
 
@@ -147,7 +154,7 @@ export function parseGedcom(text: string): ParsedGedcom {
         (n) => !['aka', 'nick', 'nickname', 'married', 'maiden'].includes(nameType(n)),
       ) ?? nameNodes[0];
     const readName = (n: Record_ | undefined) => {
-      const raw = n?.value ?? '';
+      const raw = valueAt(n);
       const slashed = raw.match(/^([^/]*)\/([^/]*)\/?(.*)$/);
       const first = valueAt(n, 'GIVN') || (slashed ? slashed[1] : raw).trim();
       const last = valueAt(n, 'SURN') || (slashed?.[2] ?? '').trim();
@@ -184,26 +191,35 @@ export function parseGedcom(text: string): ParsedGedcom {
     if (aliases.length > 0) metadata.aliases = [...new Set(aliases)].join('\n');
     // GEDCOM has no clan or custom fields, so they travel as facts with a type every program keeps.
     for (const fact of r.children.filter((c) => c.tag === 'FACT')) {
-      const type = valueAt(fact, 'TYPE').trim();
-      const value = fact.value.trim();
+      const type = valueAt(fact, 'TYPE');
+      const value = valueAt(fact);
       if (!type || !value) continue;
+      if (type.toLowerCase().startsWith(CUSTOM_FACT_PREFIX)) {
+        const key = customKey(type.slice(CUSTOM_FACT_PREFIX.length));
+        const target = key ? factTarget(key) : '';
+        if (target && !metadata[target]) metadata[target] = value;
+        continue;
+      }
       if (/^(clan|tribe)$/i.test(type)) {
         if (!metadata.clan) metadata.clan = value;
         continue;
       }
       const key = customKey(type);
-      if (key && !metadata[key]) metadata[key] = value;
+      const target = key ? factTarget(key) : '';
+      if (target && !metadata[target]) metadata[target] = value;
     }
     const refs = r.children
       .filter((c) => c.tag === 'SOUR')
       .flatMap((c): ParsedSource[] => {
-        const raw = c.value.trim();
+        const raw = valueAt(c);
         if (!raw) return [];
         if (/^@.+@$/.test(raw)) {
           const found = sourceRecords.get(raw);
-          return found ? [found] : [];
+          if (!found) return [];
+          const citationNote = noteValue(child(c, 'NOTE'));
+          return [{ ...found, note: [found.note, citationNote].filter(Boolean).join('\n\n') }];
         }
-        return [{ title: raw.replaceAll('@@', '@'), url: '', note: noteValue(child(c, 'NOTE')) }];
+        return [{ title: raw, url: '', note: noteValue(child(c, 'NOTE')) }];
       });
     persons.push({
       first_name: first,
@@ -293,12 +309,25 @@ export function toGedcom(
   const sourceXref = new Map(sources.map((s, i) => [s.id, `@S${i + 1}@`]));
   const v7 = version === '7.0';
   const lines: string[] = [];
+  const TEXT_TAGS = new Set([
+    'NOTE',
+    'PLAC',
+    'OCCU',
+    'EDUC',
+    'RELI',
+    'NATI',
+    'NAME',
+    'GIVN',
+    'SURN',
+    'NICK',
+    'FACT',
+    'TITL',
+    '_URL',
+  ]);
   const put = (level: number, tag: string, value = '') => {
-    const [head, ...rest] = (
-      tag === 'NOTE' || tag === 'PLAC' || tag === 'OCCU' || tag === 'NAME' || tag === 'FACT'
-        ? value.replace(v7 ? /^@/ : /@/g, '@@')
-        : value
-    ).split(/\r?\n/);
+    const [head, ...rest] = (TEXT_TAGS.has(tag) ? value.replaceAll('@', '@@') : value).split(
+      /\r?\n/,
+    );
     lines.push(`${level} ${tag}${head ? ` ${head}` : ''}`);
     for (const line of rest) lines.push(`${level + 1} CONT${line ? ` ${line}` : ''}`);
   };
@@ -384,10 +413,10 @@ export function toGedcom(
     }
     for (const [key, value] of Object.entries(meta)) {
       if (!value || BUILT_IN_METADATA.has(key)) continue;
-      /// Tree-defined custom fields travel in both GEDCOM versions as FACT/TYPE.
+      // Tree-defined custom fields travel in both GEDCOM versions as FACT/TYPE.
       if (!/^[a-z][a-z0-9_]*$/.test(key) || typeof value !== 'string') continue;
       put(1, 'FACT', value);
-      put(2, 'TYPE', key);
+      put(2, 'TYPE', `${CUSTOM_FACT_PREFIX}${key}`);
     }
     const note = [p.bio, meta.notes].filter(Boolean).join('\n\n');
     if (note) put(1, 'NOTE', note);

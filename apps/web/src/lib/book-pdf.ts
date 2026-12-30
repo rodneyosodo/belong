@@ -19,6 +19,59 @@ type TextStyle = {
   x?: number;
 };
 
+const FONTS = [
+  ['BookSerif-Regular.ttf', 'BookSerif', 'normal'],
+  ['BookSerif-Bold.ttf', 'BookSerif', 'bold'],
+  ['BookSerif-Italic.ttf', 'BookSerif', 'italic'],
+  ['BookSerif-BoldItalic.ttf', 'BookSerif', 'bolditalic'],
+  ['BookCJK-Regular.ttf', 'BookCJK', 'normal'],
+  ['BookCJK-Regular.ttf', 'BookCJK', 'italic'],
+  ['BookCJK-Bold.ttf', 'BookCJK', 'bold'],
+  ['BookCJK-Bold.ttf', 'BookCJK', 'bolditalic'],
+] as const;
+
+const fontCache = new Map<string, string>();
+
+async function fontBase64(file: string): Promise<string> {
+  const cached = fontCache.get(file);
+  if (cached) return cached;
+  const res = await fetch(`/fonts/${file}`);
+  if (!res.ok) throw new Error('Could not load the book font');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const data = btoa(binary);
+  fontCache.set(file, data);
+  return data;
+}
+
+async function registerFonts(pdf: JsPdf) {
+  const files = [...new Set(FONTS.map(([file]) => file))];
+  const data = await Promise.all(
+    files.map(async (file) => [file, await fontBase64(file)] as const),
+  );
+  for (const [file, base64] of data) pdf.addFileToVFS(file, base64);
+  for (const [file, family, style] of FONTS) pdf.addFont(file, family, style);
+}
+
+const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u30FF]/;
+
+function applyFont(pdf: JsPdf, value: string, style: TextStyle['style'] = 'normal', size?: number) {
+  const cjk = CJK.test(value);
+  const family = cjk ? 'BookCJK' : 'BookSerif';
+  const fontStyle = cjk
+    ? style === 'bold'
+      ? 'bold'
+      : style === 'italic'
+        ? 'italic'
+        : 'normal'
+    : style;
+  pdf.setFont(family, fontStyle);
+  if (size) pdf.setFontSize(size);
+}
+
 /** Makes a PDF from every chapter, using the same model the on-screen preview shows. */
 export async function makeBookPdf(
   model: BookModel,
@@ -33,6 +86,7 @@ export async function makeBookPdf(
 ): Promise<JsPdf> {
   const { jsPDF } = await import('jspdf');
   const pdf: JsPdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  await registerFonts(pdf);
   const bottom = PAGE_H - MARGIN - 8;
   let y = MARGIN;
 
@@ -47,8 +101,7 @@ export async function makeBookPdf(
     if (!value.trim()) return;
     const size = style.size ?? 11;
     const lineHeight = style.line ?? size * 0.48;
-    pdf.setFont('times', style.style ?? 'normal');
-    pdf.setFontSize(size);
+    applyFont(pdf, value, style.style ?? 'normal', size);
     const color = style.color ?? [45, 41, 38];
     pdf.setTextColor(color[0], color[1], color[2]);
     const lines = pdf.splitTextToSize(value, style.width ?? CONTENT) as string[];
@@ -72,31 +125,31 @@ export async function makeBookPdf(
   pdf.setDrawColor(125, 107, 61);
   pdf.setLineWidth(0.6);
   pdf.rect(12, 12, PAGE_W - 24, PAGE_H - 24);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(9);
+  applyFont(pdf, 'FAMILY HISTORY', 'bold', 9);
   pdf.setTextColor(125, 107, 61);
   pdf.text('FAMILY HISTORY', PAGE_W / 2, 48, { align: 'center' });
-  pdf.setFont('times', 'bold');
-  const titleLines = pdf.splitTextToSize(model.title, CONTENT) as string[];
-  pdf.setFontSize(28);
+  applyFont(pdf, model.title, 'bold', 28);
   pdf.setTextColor(45, 41, 38);
-  let titleY = 78;
+  const titleLines = pdf.splitTextToSize(model.title, CONTENT) as string[];
+  let titleBottom = 78;
   for (const line of titleLines) {
-    pdf.text(line, PAGE_W / 2, titleY, { align: 'center' });
-    titleY += 12;
+    pdf.text(line, PAGE_W / 2, titleBottom, { align: 'center' });
+    titleBottom += 12;
   }
+  let descriptionOverflow: string[] = [];
   if (model.description) {
-    pdf.setFont('times', 'italic');
-    pdf.setFontSize(12);
+    applyFont(pdf, model.description, 'italic', 12);
     pdf.setTextColor(94, 89, 84);
     const descLines = pdf.splitTextToSize(model.description, CONTENT - 20) as string[];
-    for (const line of descLines) {
-      pdf.text(line, PAGE_W / 2, titleY + 10, { align: 'center' });
-      titleY += 6;
+    const descTop = titleBottom + 2;
+    const lineHeight = 6;
+    const room = Math.max(0, Math.floor((PAGE_H - 64 - descTop) / lineHeight));
+    for (const [i, line] of descLines.slice(0, room).entries()) {
+      pdf.text(line, PAGE_W / 2, descTop + i * lineHeight, { align: 'center' });
     }
+    descriptionOverflow = descLines.slice(room);
   }
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(9);
+  applyFont(pdf, model.title, 'normal', 9);
   pdf.setTextColor(94, 89, 84);
   const generated = model.generatedAt.toLocaleDateString(undefined, {
     day: 'numeric',
@@ -110,6 +163,21 @@ export async function makeBookPdf(
     { align: 'center' },
   );
   pdf.text(generated, PAGE_W / 2, PAGE_H - 38, { align: 'center' });
+
+  if (descriptionOverflow.length > 0) {
+    newPage();
+    y = MARGIN + 2;
+    text('About this family', { size: 20, style: 'bold', line: 9.5, gap: 3 });
+    rule();
+    applyFont(pdf, model.description, 'italic', 12);
+    pdf.setTextColor(94, 89, 84);
+    for (const line of descriptionOverflow) {
+      ensure(6);
+      pdf.text(line, MARGIN, y);
+      y += 6;
+    }
+    y += 3;
+  }
 
   // Contents
   newPage();
@@ -205,8 +273,7 @@ export async function makeBookPdf(
   const pages = pdf.getNumberOfPages();
   for (let page = 2; page <= pages; page++) {
     pdf.setPage(page);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8);
+    applyFont(pdf, model.title, 'normal', 8);
     pdf.setTextColor(140, 135, 130);
     pdf.text(model.title, MARGIN, PAGE_H - 10);
     pdf.text(String(page), PAGE_W - MARGIN, PAGE_H - 10, { align: 'right' });

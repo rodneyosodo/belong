@@ -25,8 +25,10 @@ export function fieldKey(input: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
-    .slice(0, 40);
-  return /^[a-z]/.test(key) ? key : `field_${key}`.slice(0, 40);
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  if (!key) return '';
+  return (/^[a-z]/.test(key) ? key : `field_${key}`).slice(0, 40).replace(/_+$/g, '');
 }
 
 /** A readable label for a custom key that came from a GEDCOM file. */

@@ -592,7 +592,8 @@ async function importPeople(treeId: string, userId: string, body: ImportBody) {
            (SELECT COALESCE(max(position), 0) + 1 FROM tree_fields WHERE organization_id = $1)
          WHERE NOT EXISTS (
            SELECT 1 FROM tree_fields WHERE organization_id = $1 AND key = $2
-         )`,
+         )
+         ON CONFLICT (organization_id, key) DO NOTHING`,
         [treeId, key, fieldLabel(key)],
       );
     }
