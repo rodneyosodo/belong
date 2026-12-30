@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
+import { aggregateCombined, isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 import { fieldKey, fieldLabel, RESERVED_METADATA } from '../lib/fields';
 import { diffPerson, recordHistory, recordRelationship, type Db } from '../lib/history';
@@ -235,6 +236,9 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/persons', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'read');
+    if (await isCombinedTree(treeId)) {
+      return (await aggregateCombined(context, treeId)).persons;
+    }
     const { rows } = await pool.query(
       `SELECT * FROM persons WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`,
       [treeId],
@@ -426,6 +430,9 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/relationships', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'read');
+    if (await isCombinedTree(treeId)) {
+      return (await aggregateCombined(context, treeId)).relationships;
+    }
     const { rows } = await pool.query(
       `SELECT r.* FROM relationships r
        JOIN persons a ON a.id = r.person_a_id AND a.deleted_at IS NULL

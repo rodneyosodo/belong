@@ -31,7 +31,9 @@ export async function requireUser(context: Ctx) {
 export async function requireTree(context: Ctx, treeId: string, level: Level) {
   const session = await getSessionCached(context.request.headers);
   const { rows } = await pool.query(
-    `SELECT o."isPublic", m.role FROM organization o
+    `SELECT o."isPublic", m.role,
+       EXISTS (SELECT 1 FROM combined_trees c WHERE c.organization_id = o.id) AS "isCombined"
+     FROM organization o
      LEFT JOIN member m ON m."organizationId" = o.id AND m."userId" = $2
      WHERE o.id = $1`,
     [treeId, session?.user?.id ?? null],
@@ -40,11 +42,28 @@ export async function requireTree(context: Ctx, treeId: string, level: Level) {
   const role: string | null = tree?.role ?? null;
 
   if (level === 'read' ? tree?.isPublic || role : role && ALLOWED[level].includes(role)) {
+    // Combined trees are live views. Their people and stories live in the source trees.
+    if (level === 'write' && tree?.isCombined) {
+      throw new HttpError(403, 'This is a combined tree. Edit its source trees instead.');
+    }
     return { role, user: session?.user ?? null };
   }
   if (!session?.user) throw new HttpError(401, 'Unauthorized');
   if (!tree || (!role && !tree.isPublic)) throw new HttpError(404, 'Tree not found');
   throw new HttpError(403, 'You do not have permission to do that');
+}
+
+/** Which of these trees the caller may read, either as a member or because they are public. */
+export async function readableTreeIds(context: Ctx, ids: string[]) {
+  if (ids.length === 0) return new Set<string>();
+  const session = await getSessionCached(context.request.headers);
+  const { rows } = await pool.query(
+    `SELECT o.id FROM organization o
+     LEFT JOIN member m ON m."organizationId" = o.id AND m."userId" = $2
+     WHERE o.id = ANY($1) AND (o."isPublic" OR m.role IS NOT NULL)`,
+    [ids, session?.user?.id ?? null],
+  );
+  return new Set<string>(rows.map((r: { id: string }) => r.id));
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

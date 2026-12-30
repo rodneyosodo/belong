@@ -55,7 +55,9 @@ function ImportPage() {
     treeApi
       .list()
       .then(({ owned, shared }) => {
-        const editable = [...owned, ...shared.filter((t) => t.user_role === 'admin')];
+        const editable = [...owned, ...shared.filter((t) => t.user_role === 'admin')].filter(
+          (t) => t.kind !== 'combined',
+        );
         setTrees(editable);
         setSelectedTreeId((current) => current || editable[0]?.id || '');
       })

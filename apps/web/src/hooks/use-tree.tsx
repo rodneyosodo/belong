@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import { useHistory, type HistoryEntry } from '@/hooks/use-history';
 import {
+  combinedApi,
   fieldApi,
   layoutApi,
   mediaApi,
@@ -80,6 +81,7 @@ function useTreeState(treeId: string) {
   const dataRef = useRef<Data | null>(null);
   const pendingRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const refreshRef = useRef(0);
 
   /** Applies a local change at once; `dataRef` stays current for back-to-back clicks. */
   const commit = useCallback((change: (d: Data) => Data) => {
@@ -109,9 +111,27 @@ function useTreeState(treeId: string) {
   }, []);
 
   const load = useCallback(async () => {
-    const [tree, persons, relationships, memories, places, media, fields, sources, layout] =
+    const tree = await treeApi.get(treeId, { stats: false });
+    if (tree.kind === 'combined') {
+      const combined = await combinedApi.get(treeId);
+      const next = {
+        tree: combined.tree,
+        persons: combined.persons,
+        relationships: combined.relationships,
+        memories: combined.memories,
+        places: combined.places,
+        media: combined.media,
+        fields: combined.fields,
+        sources: combined.sources,
+        mode: combined.layout.layout_mode,
+        saved: combined.layout.layouts.FREE ?? {},
+      };
+      dataRef.current = next;
+      setData(next);
+      return;
+    }
+    const [persons, relationships, memories, places, media, fields, sources, layout] =
       await Promise.all([
-        treeApi.get(treeId),
         personApi.list(treeId),
         relationshipApi.list(treeId),
         memoryApi.list(treeId),
@@ -145,6 +165,23 @@ function useTreeState(treeId: string) {
   }, [load]);
 
   const refreshPeople = useCallback(async () => {
+    const seq = ++refreshRef.current;
+    if (dataRef.current?.tree.kind === 'combined') {
+      const combined = await combinedApi.get(treeId);
+      if (seq !== refreshRef.current) return;
+      merge(() => ({
+        tree: combined.tree,
+        persons: combined.persons,
+        relationships: combined.relationships,
+        memories: combined.memories,
+        places: combined.places,
+        media: combined.media,
+        fields: combined.fields,
+        sources: combined.sources,
+      }));
+      window.dispatchEvent(new Event('trees-changed'));
+      return;
+    }
     const [persons, relationships, memories, places, media, fields, sources] = await Promise.all([
       personApi.list(treeId),
       relationshipApi.list(treeId),
@@ -154,6 +191,7 @@ function useTreeState(treeId: string) {
       fieldApi.list(treeId),
       sourceApi.list(treeId),
     ]);
+    if (seq !== refreshRef.current) return;
     merge(() => ({ persons, relationships, memories, places, media, fields, sources }));
     window.dispatchEvent(new Event('trees-changed'));
   }, [treeId, merge]);
@@ -577,11 +615,19 @@ function useTreeState(treeId: string) {
       },
 
       setLayout(mode: LayoutMode, positions?: Positions) {
+        if (dataRef.current?.tree.kind === 'combined') return;
         merge((d) => ({ mode, saved: positions ?? d.saved }));
         const saved = positions ?? dataRef.current?.saved ?? {};
         layoutApi
           .save(treeId, { layout_mode: mode, node_positions: mode === 'FREE' ? saved : {} })
           .catch((err) => toast.error(errorText(err)));
+      },
+
+      /** Links or separates two source-tree copies in a combined tree. */
+      async setMatch(a: string, b: string, relation: 'same' | 'different' | 'auto') {
+        const result = await combinedApi.setMatch(treeId, a, b, relation);
+        await refreshPeople();
+        return result;
       },
 
       async refreshMemories() {
@@ -611,6 +657,7 @@ function useTreeState(treeId: string) {
   );
 
   const role = data?.tree.user_role;
+  const combined = data?.tree.kind === 'combined';
   return {
     treeId,
     ...data,
@@ -625,8 +672,9 @@ function useTreeState(treeId: string) {
     media: data?.media ?? [],
     fields: data?.fields ?? [],
     sources: data?.sources ?? [],
-    canEdit: role === 'owner' || role === 'admin',
-    isMember: !!role && role !== 'public',
+    combined,
+    canEdit: !combined && (role === 'owner' || role === 'admin'),
+    isMember: !combined && !!role && role !== 'public',
     refreshPeople,
     refreshSources,
     history,

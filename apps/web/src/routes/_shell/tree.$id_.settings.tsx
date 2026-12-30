@@ -27,14 +27,16 @@ import { toast } from 'sonner';
 
 import { CustomFieldsPanel } from '@/components/custom-fields';
 import { MembersPanel } from '@/components/members-panel';
+import { CombinedSourcesPanel } from '@/components/tree/combined-sources';
 import { treeApi, uploadCoverImage, type Tree } from '@/lib/api';
 
+type SettingsTab = 'general' | 'fields' | 'members' | 'sources' | 'danger';
+
 export const Route = createFileRoute('/_shell/tree/$id_/settings')({
-  validateSearch: (search: Record<string, unknown>): { tab?: 'members' | 'fields' } => ({
-    tab:
-      search.tab === 'members' || search.tab === 'fields'
-        ? (search.tab as 'members' | 'fields')
-        : undefined,
+  validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
+    tab: ['members', 'fields', 'sources', 'danger'].includes(String(search.tab))
+      ? (search.tab as SettingsTab)
+      : undefined,
   }),
   component: TreeSettingsPage,
 });
@@ -158,6 +160,7 @@ function TreeSettingsPage() {
   }
 
   const isOwner = tree.user_role === 'owner';
+  const isCombined = tree.kind === 'combined';
 
   return (
     <>
@@ -196,8 +199,9 @@ function TreeSettingsPage() {
         <Tabs defaultValue={tab} className="w-full">
           <TabsList>
             <TabsTrigger value="general">General</TabsTrigger>
-            {isOwner && <TabsTrigger value="fields">Custom Fields</TabsTrigger>}
-            {isOwner && <TabsTrigger value="members">Members</TabsTrigger>}
+            {isOwner && isCombined && <TabsTrigger value="sources">Sources</TabsTrigger>}
+            {isOwner && !isCombined && <TabsTrigger value="fields">Custom Fields</TabsTrigger>}
+            {isOwner && !isCombined && <TabsTrigger value="members">Members</TabsTrigger>}
             {isOwner && <TabsTrigger value="danger">Danger Zone</TabsTrigger>}
           </TabsList>
 
@@ -206,7 +210,9 @@ function TreeSettingsPage() {
               <CardHeader>
                 <CardTitle>General</CardTitle>
                 <CardDescription>
-                  Update the name, description, and visibility of your tree.
+                  {isCombined
+                    ? 'Update the name, description, and visibility of this live combined tree.'
+                    : 'Update the name, description, and visibility of your tree.'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
@@ -280,7 +286,9 @@ function TreeSettingsPage() {
                     className="size-4 rounded border-[#DAD6C9]"
                   />
                   <span className="text-sm text-[#8C8782]">
-                    Allow anyone with the link to view this tree
+                    {isCombined
+                      ? 'Allow anyone with the link to view this tree (every source tree must be public too)'
+                      : 'Allow anyone with the link to view this tree'}
                   </span>
                 </div>
                 {isOwner && (
@@ -297,13 +305,27 @@ function TreeSettingsPage() {
             </Card>
           </TabsContent>
 
-          {isOwner && (
+          {isOwner && isCombined && (
+            <TabsContent value="sources" className="mt-4">
+              <CombinedSourcesPanel
+                key={tree.id}
+                tree={tree}
+                onSaved={(sources) =>
+                  setTree((prev) =>
+                    prev ? { ...prev, sources, source_count: sources.length } : prev,
+                  )
+                }
+              />
+            </TabsContent>
+          )}
+
+          {isOwner && !isCombined && (
             <TabsContent value="fields" className="mt-4">
               <CustomFieldsPanel treeId={id} />
             </TabsContent>
           )}
 
-          {isOwner && (
+          {isOwner && !isCombined && (
             <TabsContent value="members" className="mt-4">
               <MembersPanel treeId={id} />
             </TabsContent>

@@ -2,6 +2,13 @@ import { env } from './env';
 import type { ParsedPerson, ParsedRelationship } from './gedcom';
 import { trackSave } from './save-state';
 
+export interface TreeSource {
+  id: string;
+  name: string;
+  available: boolean;
+  person_count: number;
+}
+
 export interface Tree {
   id: string;
   name: string;
@@ -13,6 +20,10 @@ export interface Tree {
   member_count?: number;
   person_count?: number;
   user_role?: 'owner' | 'admin' | 'member' | 'public';
+  /** A combined tree is a live, read-only view over two or more source trees. */
+  kind?: 'standard' | 'combined';
+  source_count?: number;
+  sources?: TreeSource[];
 }
 
 export const request = <T>(path: string, options?: RequestInit): Promise<T> => {
@@ -44,14 +55,24 @@ async function send<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const treeApi = {
-  list: () => request<{ owned: Tree[]; shared: Tree[] }>('/api/trees'),
+  list: (opts?: { stats?: boolean }) =>
+    request<{ owned: Tree[]; shared: Tree[] }>(
+      `/api/trees${opts?.stats === false ? '?stats=0' : ''}`,
+    ),
 
-  get: (id: string) => request<Tree>(`/api/trees/${id}`),
+  get: (id: string, opts?: { stats?: boolean }) =>
+    request<Tree>(`/api/trees/${id}${opts?.stats === false ? '?stats=0' : ''}`),
 
-  create: (data: { name: string; description?: string }) =>
+  create: (data: { name: string; description?: string; source_tree_ids?: string[] }) =>
     request<Tree>('/api/trees', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+
+  updateSources: (id: string, source_tree_ids: string[]) =>
+    request<{ success: boolean; sources: TreeSource[] }>(`/api/trees/${id}/sources`, {
+      method: 'PUT',
+      body: JSON.stringify({ source_tree_ids }),
     }),
 
   update: (
@@ -69,6 +90,12 @@ export const treeApi = {
     }),
 };
 
+export interface PersonOrigin {
+  tree_id: string;
+  tree_name: string;
+  person_id: string;
+}
+
 export interface Person {
   id: string;
   tree_id: string;
@@ -83,6 +110,8 @@ export interface Person {
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+  /** Present on people in a combined tree: the source-tree copies they came from. */
+  origins?: PersonOrigin[];
 }
 
 export interface Relationship {
@@ -158,6 +187,35 @@ export interface TreeLayout {
   node_positions: Record<string, { x: number; y: number }>;
   layouts: Record<string, Record<string, { x: number; y: number }>>;
 }
+
+export interface CombinedData {
+  tree: Tree;
+  persons: Person[];
+  relationships: Relationship[];
+  memories: Memory[];
+  places: Place[];
+  media: Media[];
+  fields: TreeField[];
+  sources: Source[];
+  layout: TreeLayout;
+}
+
+export const combinedApi = {
+  get: (treeId: string) => request<CombinedData>(`/api/trees/${treeId}/combined`),
+  setMatch: (
+    treeId: string,
+    person_a_id: string,
+    person_b_id: string,
+    relation: 'same' | 'different' | 'auto',
+  ) =>
+    request<{ success: boolean; person_id: string | null; cleared_rules: number }>(
+      `/api/trees/${treeId}/matches`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ person_a_id, person_b_id, relation }),
+      },
+    ),
+};
 
 export const layoutApi = {
   get: (treeId: string) => request<TreeLayout>(`/api/trees/${treeId}/layout`),

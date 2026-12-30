@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requirePeople, requireTree, str } from '../lib/access';
+import { aggregateCombined, isCombinedTree } from '../lib/combined';
 import { pool } from '../lib/db';
 import { fieldKey, RESERVED_METADATA } from '../lib/fields';
 
@@ -48,6 +49,9 @@ const safeUrl = (value: string) => {
 export const fieldRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/fields', async (context) => {
     await requireTree(context, context.params.id, 'read');
+    if (await isCombinedTree(context.params.id)) {
+      return (await aggregateCombined(context, context.params.id)).fields;
+    }
     const { rows } = await pool.query(
       `SELECT * FROM tree_fields WHERE organization_id = $1 ORDER BY position, created_at, id`,
       [context.params.id],
@@ -110,6 +114,9 @@ export const fieldRoutes = new Elysia({ prefix: '/api/trees/:id' })
 export const sourceRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/sources', async (context) => {
     await requireTree(context, context.params.id, 'read');
+    if (await isCombinedTree(context.params.id)) {
+      return (await aggregateCombined(context, context.params.id)).sources;
+    }
     const { rows } = await pool.query(
       `SELECT s.* FROM sources s JOIN persons p ON p.id = s.person_id AND p.deleted_at IS NULL
        WHERE s.organization_id = $1 ORDER BY s.created_at, s.id`,

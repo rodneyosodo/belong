@@ -2,6 +2,7 @@ import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree, requireUser, str } from '../lib/access';
 import { auth } from '../lib/auth';
+import { isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 import { createTree } from './trees';
 
@@ -87,6 +88,9 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
   .get('/:id/backup', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'member');
+    if (await isCombinedTree(treeId)) {
+      throw new HttpError(400, 'Combined trees are live views. Back up the source trees instead.');
+    }
     const { rows } = await pool.query(`SELECT name, description FROM organization WHERE id = $1`, [
       treeId,
     ]);
