@@ -8,7 +8,7 @@ import {
   ReactFlow,
   useNodesState,
   useReactFlow,
-  useStoreApi,
+  useReactFlowStoreApi,
   type Connection,
   type ReactFlowInstance,
   type Edge,
@@ -142,7 +142,7 @@ export function Canvas({
   const tree = useTree();
   const { family, positions, memories, canEdit, mode, setLayout, connect } = tree;
   const flow = useReactFlow();
-  const store = useStoreApi();
+  const { viewportStore } = useReactFlowStoreApi();
   const [focus, setFocus] = useState(false);
   // Only a big family needs the map, and it covers a corner of every other.
   const [map, setMap] = useState(family.persons.length > 40);
@@ -285,7 +285,7 @@ export function Canvas({
   const chosen = useRef(selected);
   chosen.current = selected;
   const fit = useCallback(() => {
-    const { width, height } = store.getState();
+    const { width, height } = viewportStore.getState();
     const all = Object.values(latest.current);
     if (all.length === 0 || !width || !height) return;
     const x = Math.min(...all.map((p) => p.x));
@@ -308,7 +308,7 @@ export function Canvas({
     flow.setViewport(getViewportForBounds(bounds, width, height, MIN_ZOOM, 1.1, padding), {
       duration: 400,
     });
-  }, [flow, store]);
+  }, [flow, viewportStore]);
 
   // Adding or removing someone rearranges the tree. The card being worked on stays put.
   const before = useRef({ positions, family, mode });
@@ -330,7 +330,7 @@ export function Canvas({
     const { zoom, x, y } = flow.getViewport();
     if (isPhone()) return centerCard(flow, at, zoom);
     if (naming === selected && zoom < 0.8) return centerCard(flow, at, 0.9);
-    const { width, height } = store.getState();
+    const { width, height } = viewportStore.getState();
     const nudge = (start: number, size: number, low: number, high: number) =>
       start < low
         ? low - start
@@ -340,7 +340,7 @@ export function Canvas({
     const dx = nudge(at.x * zoom + x, CARD_W * zoom, 28, width - PANEL_WIDTH - 28);
     const dy = nudge(at.y * zoom + y, CARD_H * zoom, 88, height - 84);
     if (dx || dy) flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 250 });
-  }, [selected, naming, placed, flow, store]);
+  }, [selected, naming, placed, flow, viewportStore]);
 
   // Refit when the arrangement changes, but not on every edit.
   useEffect(() => {

@@ -12,10 +12,10 @@
     "docker:push": "tag=${TAG:-latest} && docker push ghcr.io/rodneyosodo/belong/backend:$tag && docker push ghcr.io/rodneyosodo/belong/backend:latest"
   },
   "dependencies": {
-    "@elysiajs/cors": "^1.4.2",
+    "@elysiajs/cors": "^1.4.3",
     "better-auth": "^1.7.6",
     "elysia": "^1.4.30",
-    "nodemailer": "^10.0.12",
+    "nodemailer": "^11.4.0",
     "pg": "^8.23.0"
   },
   "devDependencies": {
