@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import { useHistory, type HistoryEntry } from '@/hooks/use-history';
 import {
+  fieldApi,
   layoutApi,
   mediaApi,
   memoryApi,
@@ -18,13 +19,16 @@ import {
   personApi,
   placeApi,
   relationshipApi,
+  sourceApi,
   treeApi,
   type Media,
   type Memory,
   type Person,
   type Place,
   type Relationship,
+  type Source,
   type Tree,
+  type TreeField,
 } from '@/lib/api';
 import { Family, isPet, nameOf } from '@/lib/family';
 import { autoLayout, placeMissing, type LayoutMode, type Positions } from '@/lib/layout';
@@ -49,6 +53,8 @@ type Data = {
   memories: Memory[];
   places: Place[];
   media: Media[];
+  fields: TreeField[];
+  sources: Source[];
   mode: LayoutMode;
   saved: Positions;
 };
@@ -103,15 +109,18 @@ function useTreeState(treeId: string) {
   }, []);
 
   const load = useCallback(async () => {
-    const [tree, persons, relationships, memories, places, media, layout] = await Promise.all([
-      treeApi.get(treeId),
-      personApi.list(treeId),
-      relationshipApi.list(treeId),
-      memoryApi.list(treeId),
-      placeApi.list(treeId),
-      mediaApi.list(treeId),
-      layoutApi.get(treeId),
-    ]);
+    const [tree, persons, relationships, memories, places, media, fields, sources, layout] =
+      await Promise.all([
+        treeApi.get(treeId),
+        personApi.list(treeId),
+        relationshipApi.list(treeId),
+        memoryApi.list(treeId),
+        placeApi.list(treeId),
+        mediaApi.list(treeId),
+        fieldApi.list(treeId),
+        sourceApi.list(treeId),
+        layoutApi.get(treeId),
+      ]);
     const next = {
       tree,
       persons,
@@ -119,6 +128,8 @@ function useTreeState(treeId: string) {
       memories,
       places,
       media,
+      fields,
+      sources,
       mode: layout.layout_mode,
       saved: layout.layouts.FREE ?? {},
     };
@@ -134,14 +145,16 @@ function useTreeState(treeId: string) {
   }, [load]);
 
   const refreshPeople = useCallback(async () => {
-    const [persons, relationships, memories, places, media] = await Promise.all([
+    const [persons, relationships, memories, places, media, fields, sources] = await Promise.all([
       personApi.list(treeId),
       relationshipApi.list(treeId),
       memoryApi.list(treeId),
       placeApi.list(treeId),
       mediaApi.list(treeId),
+      fieldApi.list(treeId),
+      sourceApi.list(treeId),
     ]);
-    merge(() => ({ persons, relationships, memories, places, media }));
+    merge(() => ({ persons, relationships, memories, places, media, fields, sources }));
     window.dispatchEvent(new Event('trees-changed'));
   }, [treeId, merge]);
 
@@ -604,8 +617,11 @@ function useTreeState(treeId: string) {
     memories: data?.memories ?? [],
     places: data?.places ?? [],
     media: data?.media ?? [],
+    fields: data?.fields ?? [],
+    sources: data?.sources ?? [],
     canEdit: role === 'owner' || role === 'admin',
     isMember: !!role && role !== 'public',
+    refreshPeople,
     history,
     undo: useCallback(() => step('undo'), [step]),
     redo: useCallback(() => step('redo'), [step]),

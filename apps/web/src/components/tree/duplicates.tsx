@@ -153,7 +153,7 @@ function MergeDialog({
   onClose: () => void;
   onMerged: (id: string) => void;
 }) {
-  const { family, memories, mergePeople } = useTree();
+  const { family, memories, mergePeople, fields: treeFields } = useTree();
   // The fuller profile is the one that stays; the other is folded into it.
   const [a, b] = useMemo(() => {
     const filled = (p: Person) =>
@@ -163,7 +163,19 @@ function MergeDialog({
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [saving, setSaving] = useState(false);
 
-  const fields = MERGE_FIELDS.map((f) => ({ f, x: readField(a, f), y: readField(b, f) }));
+  const mergeFields = [
+    ...MERGE_FIELDS,
+    ...treeFields
+      .map((f) => `metadata.${f.key}`)
+      .filter((f) => !MERGE_FIELDS.includes(f)),
+  ];
+  const fieldDefs = treeFields.map((f) => ({ key: f.key, label: f.label }));
+  const fields = mergeFields.map((f) => ({
+    f,
+    label: labelOf(f, fieldDefs),
+    x: readField(a, f),
+    y: readField(b, f),
+  }));
   const conflicts = fields.filter(({ x, y }) => x && y && x !== y);
   const gained = fields.filter(({ x, y }) => !x && y);
   const choiceOf = (f: string): Choice => choices[f] ?? (f === 'metadata.notes' ? 'both' : 'a');
@@ -228,9 +240,9 @@ function MergeDialog({
       {conflicts.length > 0 && (
         <p className="text-sm font-medium text-[#2D2926]">These differ. Choose what to keep:</p>
       )}
-      {conflicts.map(({ f, x, y }) => (
+      {conflicts.map(({ f, label, x, y }) => (
         <fieldset key={f} className="grid grid-cols-2 gap-2">
-          <legend className="mb-1 text-xs font-medium text-[#5E5954]">{labelOf(f)}</legend>
+          <legend className="mb-1 text-xs font-medium text-[#5E5954]">{label}</legend>
           {option(
             f,
             'a',
@@ -249,7 +261,7 @@ function MergeDialog({
       {gained.length > 0 && (
         <p className="text-sm text-[#5E5954]">
           Filled in from the other card:{' '}
-          {gained.map(({ f }) => labelOf(f).toLowerCase()).join(', ')}.
+          {gained.map(({ label }) => label.toLowerCase()).join(', ')}.
         </p>
       )}
       <div className="flex justify-between gap-2">

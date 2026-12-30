@@ -34,7 +34,8 @@ const fieldChanges = (h: HistoryEntry) =>
   Object.entries(h.changes).filter((c): c is [string, [unknown, unknown]] => Array.isArray(c[1]));
 
 export function History({ person }: { person: Person }) {
-  const { treeId, family, canEdit, updatePerson, undoMerge } = useTree();
+  const { treeId, family, canEdit, updatePerson, undoMerge, fields: treeFields } = useTree();
+  const fieldDefs = treeFields.map((f) => ({ key: f.key, label: f.label }));
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   // Any edit to the tree replaces `family`, so the list is never behind what is on screen.
   useEffect(() => {
@@ -82,7 +83,7 @@ export function History({ person }: { person: Person }) {
               <dl className="mt-1.5 flex flex-col gap-1.5 rounded-lg bg-[#ECEAE1]/60 p-2.5 text-xs">
                 {fieldChanges(h).map(([field, [before, after]]) => (
                   <div key={field}>
-                    <dt className="font-medium text-[#5E5954]">{labelOf(field)}</dt>
+                    <dt className="font-medium text-[#5E5954]">{labelOf(field, fieldDefs)}</dt>
                     <dd className="break-words whitespace-pre-wrap text-[#2D2926]">
                       <del className="text-[#5E5954]">{show(field, before)}</del>
                       {' → '}

@@ -42,11 +42,21 @@ type Card = {
 const cardOf = (p: Person): Card => {
   const first = clean(p.first_name);
   const words = [first.split(' ')[0], clean(p.metadata.nickname).split(' ')[0]];
+  const aliasFirsts: string[] = [];
+  const aliasLasts: string[] = [];
+  for (const alias of String(p.metadata.aliases ?? '').split(/\r?\n/)) {
+    const parts = clean(alias).split(' ').filter(Boolean);
+    if (parts.length === 0) continue;
+    aliasFirsts.push(parts[0]);
+    if (parts.length > 1) aliasLasts.push(parts[parts.length - 1]);
+  }
   return {
     p,
     first,
-    firsts: [...new Set(words.filter(Boolean))],
-    lasts: [clean(p.last_name), clean(p.metadata.maiden_name)].filter(Boolean),
+    firsts: [...new Set([...words, ...aliasFirsts].filter(Boolean))],
+    lasts: [
+      ...new Set([clean(p.last_name), clean(p.metadata.maiden_name), ...aliasLasts].filter(Boolean)),
+    ],
     born: parseDate(p.date_of_birth),
     died: parseDate(p.date_of_death),
   };

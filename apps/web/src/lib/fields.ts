@@ -5,6 +5,7 @@ import { formatDate } from './dates';
 export const DETAILS: [string, string][] = [
   ['middle_name', 'Other names'],
   ['clan', 'Clan'],
+  ['aliases', 'Also known as'],
   ['maiden_name', 'Birth surname'],
   ['nickname', 'Known as'],
   ['birth_place', 'Birthplace'],
@@ -40,8 +41,13 @@ export const MERGE_FIELDS = Object.keys(LABELS).filter(
   (f) => !['bio', 'is_deceased', 'metadata.owner_id'].includes(f),
 );
 
-export const labelOf = (field: string) =>
-  LABELS[field] ?? field.replace('metadata.', '').replaceAll('_', ' ');
+export const labelOf = (field: string, custom: { key: string; label: string }[] = []) => {
+  if (LABELS[field]) return LABELS[field];
+  const key = field.startsWith('metadata.') ? field.slice('metadata.'.length) : '';
+  const fieldDef = custom.find((f) => f.key === key);
+  if (fieldDef) return fieldDef.label;
+  return field.replace('metadata.', '').replaceAll('_', ' ');
+};
 
 export function readField(p: Person, field: string): string {
   if (field === 'metadata.notes') return String(p.metadata.notes || p.bio || '');

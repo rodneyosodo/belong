@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { Person, Relationship } from '../src/lib/api';
+import { buildBook, DEFAULT_BOOK_OPTIONS } from '../src/lib/book';
 import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/dates';
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
 import { Family, initialsOf, isYounger, nameOf, shorten, splitName } from '../src/lib/family';
@@ -648,6 +649,66 @@ describe('gedcom', () => {
     });
   });
 
+  test.each(['5.5.1', '7.0'] as const)(
+    '%s keeps alternate names, custom facts and sources',
+    (version) => {
+      const ann = person('Ann', {
+        first_name: 'Ann',
+        last_name: 'Doe',
+        metadata: { nickname: 'Nan', aliases: 'Annie\nA. Doe', house: 'Red House' },
+      });
+      const source = {
+        id: 's1',
+        tree_id: 't',
+        person_id: 'Ann',
+        title: 'Parish register',
+        url: 'https://example.test/register',
+        note: 'page 4',
+        created_at: '',
+      };
+      const back = parseGedcom(toGedcom([ann], [], version, [source]));
+      expect(back.persons[0].metadata).toEqual({
+        nickname: 'Nan',
+        aliases: 'Annie\nA. Doe',
+        house: 'Red House',
+      });
+      expect(back.persons[0].sources).toEqual([
+        { title: 'Parish register', url: 'https://example.test/register', note: 'page 4' },
+      ]);
+      expect(findMatch(back.persons[0], [ann])).toBe(ann);
+    },
+  );
+
+  test('reads multiple names and nickname from another program', () => {
+    const { persons } = parseGedcom(
+      [
+        '0 HEAD',
+        '0 @I1@ INDI',
+        '1 NAME Ann /Doe/',
+        '2 GIVN Ann',
+        '2 SURN Doe',
+        '2 NICK Nan',
+        '1 NAME Annie /Smith/',
+        '2 TYPE aka',
+        '1 FACT Red House',
+        '2 TYPE house',
+        '1 SOUR @S1@',
+        '0 @S1@ SOUR',
+        '1 TITL Parish register',
+        '1 NOTE page 4',
+        '0 TRLR',
+      ].join('\r\n'),
+    );
+    expect(persons[0].metadata).toEqual({
+      nickname: 'Nan',
+      aliases: 'Annie Smith',
+      house: 'Red House',
+    });
+    expect(persons[0].sources).toEqual([
+      { title: 'Parish register', url: '', note: 'page 4' },
+    ]);
+  });
+
   test('matches an imported person to an existing one', () => {
     const existing = [
       person('1', { first_name: 'Zoë', last_name: 'Doe', date_of_birth: '1900' }),
@@ -670,6 +731,101 @@ describe('gedcom', () => {
     expect(match('zoe', '1901-04-01')).toBe('1');
     expect(match('zoe', '1950')).toBeUndefined();
     expect(match('sam')).toBeUndefined();
+  });
+});
+
+describe('book', () => {
+  const ada = person('ada', {
+    first_name: 'Ada',
+    last_name: 'Lovelace',
+    date_of_birth: '1815-12-10',
+    metadata: { house: 'Red House', aliases: 'Augusta\nCountess' },
+  });
+  const grace = person('grace', {
+    first_name: 'Grace',
+    last_name: 'Hopper',
+    date_of_birth: '1906-12-09',
+  });
+  const f = new Family([grace, ada], []);
+  const memory = (id: string, personId: string, title: string, date: string) => ({
+    id,
+    type: 'custom',
+    title,
+    date,
+    body: 'A memory',
+    pinned: false,
+    author: null,
+    person_ids: [personId],
+    created_at: '',
+  });
+  const place = {
+    id: 'p1',
+    tree_id: 't',
+    name: 'Enango',
+    address: '',
+    notes: 'Family home',
+    residences: [{ person_id: 'ada', from_date: '1815', to_date: '1852' }],
+  };
+  const source = {
+    id: 's1',
+    tree_id: 't',
+    person_id: 'ada',
+    title: 'Notes',
+    url: '',
+    note: '',
+    created_at: '',
+  };
+  const field = {
+    id: 'f1',
+    tree_id: 't',
+    key: 'house',
+    label: 'House',
+    hint: '',
+    position: 1,
+    created_at: '',
+  };
+  const build = (options = DEFAULT_BOOK_OPTIONS) =>
+    buildBook(
+      {
+        tree: { name: 'Test family', description: 'A history' },
+        family: f,
+        memories: [memory('m2', 'ada', 'Later', '1850'), memory('m1', 'ada', 'Earlier', '1840')],
+        places: [place],
+        sources: [source],
+        fields: [field],
+      },
+      options,
+      new Date('2026-01-02'),
+    );
+
+  test('orders chapters by birth and packs in details, stories, sources and places', () => {
+    const book = build();
+    expect(book.title).toBe('Test family');
+    expect(book.chapters.map((c) => c.name)).toEqual(['Ada Lovelace', 'Grace Hopper']);
+    const first = book.chapters[0];
+    expect(first.aliases).toEqual(['Augusta', 'Countess']);
+    expect(first.details).toContainEqual({ label: 'House', value: 'Red House' });
+    expect(first.stories.map((s) => s.title)).toEqual(['Earlier', 'Later']);
+    expect(first.sources).toHaveLength(1);
+    expect(book.places[0].residents).toEqual([
+      { name: 'Ada Lovelace', from: '1815', to: '1852' },
+    ]);
+    expect(book.counts).toEqual({ people: 2, stories: 2, sources: 1, places: 1 });
+  });
+
+  test('respects the section toggles', () => {
+    const book = build({
+      ...DEFAULT_BOOK_OPTIONS,
+      details: false,
+      stories: false,
+      sources: false,
+      places: false,
+    });
+    expect(book.chapters[0].details).toEqual([]);
+    expect(book.chapters[0].stories).toEqual([]);
+    expect(book.chapters[0].sources).toEqual([]);
+    expect(book.places).toEqual([]);
+    expect(book.chapters[0].aliases).toEqual(['Augusta', 'Countess']);
   });
 });
 

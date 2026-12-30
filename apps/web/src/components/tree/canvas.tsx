@@ -525,8 +525,10 @@ function Search({ onPick }: { onPick: (id: string) => void }) {
           lifespan(p),
           p.metadata.maiden_name,
           p.metadata.nickname,
+          p.metadata.aliases,
           p.metadata.clan,
           p.metadata.birth_place,
+          ...Object.values(p.metadata),
         ]
           .join(' ')
           .toLowerCase();

@@ -9,6 +9,10 @@ A self-hosted family tree application. Build, visualize, and share your family t
 - **Relationships** — biological, adopted and step-parents, partners, marriages and divorces, pets, and a finder that names how any two people are related
 - **Stories** — memories with dates, people, photos, audio, video and documents, on a timeline that also collects births, weddings, moves and deaths
 - **Places** — family homes and who lived there when
+- **Custom fields** — add the details your family cares about (a house, a title, a community) and have them travel with GEDCOM
+- **Sources** — attach books, records, interviews and links to the facts in a person’s profile
+- **Names** — nicknames and alternate names with search, duplicate matching and GEDCOM support
+- **Family book** — turn people, stories, sources and places into a printable A4 family history PDF
 - **Import** — GEDCOM 5.5.1 and 7.0, choosing who to bring in, matching people already on the tree, with undo
 - **Duplicates** — finds people entered twice, compares them side by side and merges them without losing anything; every merge can be undone
 - **Change history** — who changed what on each person, with earlier values one click away

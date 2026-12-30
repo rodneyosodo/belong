@@ -25,6 +25,19 @@ const TABLES: { name: string; where: string; columns: string; refs: string[] }[]
     refs: ['person_a_id', 'person_b_id'],
   },
   {
+    name: 'tree_fields',
+    where: 'organization_id = $1',
+    columns: 'id uuid, key text, label text, hint text, position integer, created_at timestamptz',
+    refs: [],
+  },
+  {
+    name: 'sources',
+    where: `organization_id = $1 AND person_id IN
+      (SELECT id FROM persons WHERE organization_id = $1 AND deleted_at IS NULL)`,
+    columns: 'id uuid, person_id uuid, title text, url text, note text, created_at timestamptz',
+    refs: ['person_id'],
+  },
+  {
     name: 'memories',
     where: 'organization_id = $1',
     columns:
