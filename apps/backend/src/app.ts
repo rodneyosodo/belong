@@ -8,6 +8,7 @@ import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
 import { fieldRoutes, sourceRoutes } from './routes/extras';
 import { familyRoutes, mediaRoutes } from './routes/family';
+import { mcpRoutes } from './routes/mcp';
 import { mergeRoutes } from './routes/merge';
 import { personRoutes, singletonPersonRoutes } from './routes/persons';
 import { treeRoutes } from './routes/trees';
@@ -42,7 +43,7 @@ async function imageDataUrl(body: unknown) {
   return `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`;
 }
 
-export const app = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
+const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
   .onError({ as: 'global' }, ({ error, code, set }) => {
     const { status, statusCode } = error as { status?: unknown; statusCode?: number };
     // better-auth's APIError carries its numeric code in statusCode.
@@ -104,3 +105,5 @@ export const app = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 }
     return { success: true, cover_image: coverImage };
   })
   .get('/', () => 'Belong API');
+
+export const app = api.use(mcpRoutes((request) => api.handle(request)));
