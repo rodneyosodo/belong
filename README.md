@@ -35,25 +35,34 @@ backups with photos.
   JSON-RPC to the site root `http://localhost:5091/` works too). It is also reachable directly at
   `http://localhost:5090/mcp`.
 - **Transport:** stateless Streamable HTTP (JSON-RPC 2.0 over `POST`). No session id is required.
-- **Authentication:** call `auth_sign_in`, `auth_sign_up` or `auth_guest` first, then send the
-  returned token as `Authorization: Bearer <token>` on later requests. Without a token you can still
-  read public trees. Tools forward the same permissions as the UI.
-- **Discovery:** send `initialize` followed by `tools/list` to see all 86 tools and their JSON
+- **Authentication:** use a Better Auth **API key** (`belong_…`). Sign in once with
+  `auth_sign_in`, `auth_sign_up` or `auth_guest`, call `api_key_create` to get a long-lived,
+  revocable key, then send it on later requests as `Authorization: Bearer belong_...` or
+  `x-api-key: belong_...`. Keys are stored hashed, expire after 90 days by default and can be
+  managed with `api_key_list`, `api_key_update` and `api_key_delete`. Session bearer tokens are
+  still accepted for short-lived use. Without a token you can still read public trees. Tools
+  forward the same permissions as the UI.
+- **Discovery:** send `initialize` followed by `tools/list` to see all 90 tools and their JSON
   schemas. Tool failures come back as `isError: true` results with a readable message.
 
 Quick example:
 
 ```bash
-# Sign in and get a bearer token
+# Sign in once and create an API key for MCP
 curl -s http://localhost:5091/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"auth_sign_in","arguments":{"email":"me@example.com","password":"secret"}}}'
 
-# Export a tree as GEDCOM 7.0
 curl -s http://localhost:5091/mcp \
   -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $TOKEN" \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tree_export_gedcom","arguments":{"tree_id":"<tree-id>","version":"7.0"}}}'
+  -H "Authorization: Bearer $SESSION_TOKEN" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"api_key_create","arguments":{"name":"Opencode MCP"}}}'
+
+# Export a tree as GEDCOM 7.0 using the API key
+curl -s http://localhost:5091/mcp \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $API_KEY" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tree_export_gedcom","arguments":{"tree_id":"<tree-id>","version":"7.0"}}}'
 ```
 
 To migrate a tree between servers, use `tree_export_backup` / `tree_restore_backup` (keeps photos

@@ -99,7 +99,7 @@ const apiCall = async (
   opts: { raw?: boolean } = {},
 ): Promise<{ data: any; headers: Headers; status: number }> => {
   const headers = new Headers();
-  for (const name of ['authorization', 'cookie', 'user-agent', 'origin']) {
+  for (const name of ['authorization', 'cookie', 'x-api-key', 'user-agent', 'origin']) {
     const value = ctx.request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -506,6 +506,87 @@ const tools: ToolDef[] = [
       apiData(ctx, 'POST', '/api/auth/reset-password', {
         token: needString(args, 'token'),
         newPassword: needString(args, 'new_password'),
+      }),
+  ),
+
+  // API keys for long-lived MCP authentication
+  tool(
+    'api_key_create',
+    'Create a long-lived, revocable API key for the current user. The full key is only returned once; store it securely and send it as Authorization: Bearer <key> (or x-api-key).',
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Label for the key, e.g. Opencode MCP' },
+        expires_in_days: {
+          type: 'number',
+          description: 'Days until expiry (1-365, default 90)',
+        },
+        metadata: { type: 'object', additionalProperties: true },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    async (args, ctx) => {
+      const days = typeof args.expires_in_days === 'number' ? args.expires_in_days : undefined;
+      const body: Json = {
+        name: needString(args, 'name'),
+        ...(days !== undefined ? { expiresIn: Math.round(days * 86_400) } : {}),
+        ...(isObject(args.metadata) ? { metadata: args.metadata } : {}),
+      };
+      const result = await apiData(ctx, 'POST', '/api/auth/api-key/create', body);
+      return {
+        ...result,
+        note: 'Save this key now; it cannot be shown again. Revoke it with api_key_delete.',
+      };
+    },
+  ),
+  tool(
+    'api_key_list',
+    'List API keys owned by the current user (prefixes and metadata only; full keys are never returned).',
+    { type: 'object', properties: {}, additionalProperties: false },
+    async (_args, ctx) => apiData(ctx, 'GET', '/api/auth/api-key/list'),
+  ),
+  tool(
+    'api_key_update',
+    'Rename, enable/disable, change expiry or metadata of an API key owned by the current user.',
+    {
+      type: 'object',
+      properties: {
+        key_id: { type: 'string' },
+        name: { type: 'string' },
+        enabled: { type: 'boolean' },
+        expires_in_days: {
+          type: 'number',
+          description: 'Days until expiry (1-365), or null for no expiry',
+        },
+        metadata: { type: 'object', additionalProperties: true },
+      },
+      required: ['key_id'],
+      additionalProperties: false,
+    },
+    async (args, ctx) => {
+      const body: Json = { keyId: needString(args, 'key_id') };
+      if (args.name !== undefined) body.name = args.name;
+      if (args.enabled !== undefined) body.enabled = args.enabled;
+      if (args.expires_in_days === null) body.expiresIn = null;
+      else if (typeof args.expires_in_days === 'number')
+        body.expiresIn = Math.round(args.expires_in_days * 86_400);
+      if (args.metadata !== undefined) body.metadata = args.metadata;
+      return apiData(ctx, 'POST', '/api/auth/api-key/update', body);
+    },
+  ),
+  tool(
+    'api_key_delete',
+    'Revoke and delete an API key owned by the current user.',
+    {
+      type: 'object',
+      properties: { key_id: { type: 'string' } },
+      required: ['key_id'],
+      additionalProperties: false,
+    },
+    async (args, ctx) =>
+      apiData(ctx, 'POST', '/api/auth/api-key/delete', {
+        keyId: needString(args, 'key_id'),
       }),
   ),
 
@@ -1571,7 +1652,7 @@ const tools: ToolDef[] = [
     async (args, ctx) => {
       const mediaId = needString(args, 'media_id');
       const headers = new Headers();
-      for (const name of ['authorization', 'cookie']) {
+      for (const name of ['authorization', 'cookie', 'x-api-key']) {
         const value = ctx.request.headers.get(name);
         if (value) headers.set(name, value);
       }
@@ -2096,7 +2177,7 @@ const handleRpc = async (message: unknown, ctx: ToolContext): Promise<unknown | 
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
           instructions:
-            'Belong family-tree MCP server. Call auth_sign_in or auth_sign_up first and send the returned token as Authorization: Bearer <token> on later requests. Tools cover trees, people, relationships, memories, places, media, custom fields, sources, collaboration, GEDCOM import/export and full backups.',
+            'Belong family-tree MCP server. Authenticate with an API key (create one with api_key_create after signing in, then send Authorization: Bearer belong_... or x-api-key: belong_...). auth_sign_in / auth_sign_up / auth_guest return a short-lived session token you can use to create your first API key. Tools cover trees, people, relationships, memories, places, media, custom fields, sources, collaboration, GEDCOM import/export, full backups and API key management.',
         };
         break;
       }

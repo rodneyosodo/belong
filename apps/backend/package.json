@@ -12,6 +12,7 @@
     "docker:push": "tag=${TAG:-latest} && docker push ghcr.io/rodneyosodo/belong/backend:$tag && docker push ghcr.io/rodneyosodo/belong/backend:latest"
   },
   "dependencies": {
+    "@better-auth/api-key": "1.7.32",
     "@elysiajs/cors": "^1.4.3",
     "better-auth": "^1.7.6",
     "elysia": "^1.4.30",

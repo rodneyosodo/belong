@@ -36,9 +36,13 @@ describe('MCP protocol', () => {
     const response = await post('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const body = await response.json();
     const names = body.result.tools.map((tool: { name: string }) => tool.name);
-    expect(names.length).toBeGreaterThanOrEqual(80);
+    expect(names.length).toBeGreaterThanOrEqual(90);
     for (const expected of [
       'auth_sign_in',
+      'api_key_create',
+      'api_key_list',
+      'api_key_update',
+      'api_key_delete',
       'tree_create',
       'tree_import_gedcom',
       'tree_export_gedcom',
