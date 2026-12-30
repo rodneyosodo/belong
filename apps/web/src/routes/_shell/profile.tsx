@@ -39,6 +39,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { ApiKeysCard } from '@/components/api-keys';
+import { McpConnectCard } from '@/components/mcp-connect';
 import { authClient, useSession } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 
@@ -376,6 +377,8 @@ function ProfileForm() {
         </form>
 
         <ApiKeysCard />
+
+        <McpConnectCard />
 
         <Card>
           <CardHeader>
