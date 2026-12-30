@@ -1,3 +1,19 @@
+/** Extra details kept in a person's metadata, in the order they are shown. */
+export const DETAILS: [string, string][] = [
+  ['middle_name', 'Other names'],
+  ['clan', 'Clan'],
+  ['aliases', 'Also known as'],
+  ['maiden_name', 'Birth surname'],
+  ['nickname', 'Known as'],
+  ['birth_place', 'Birthplace'],
+  ['death_place', 'Place of death'],
+  ['occupation', 'Occupation'],
+  ['education', 'Education'],
+  ['nationality', 'Nationality'],
+  ['religion', 'Religion'],
+  ['contact', 'Contact'],
+];
+
 /** Built-in person detail keys. Custom fields may not reuse them. */
 export const RESERVED_METADATA = new Set([
   'notes',

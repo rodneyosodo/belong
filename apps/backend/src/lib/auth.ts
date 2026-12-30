@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import { apiKey } from '@better-auth/api-key';
 import { betterAuth } from 'better-auth';
 import { username } from 'better-auth/plugins';
 import { anonymous } from 'better-auth/plugins';
@@ -161,6 +162,30 @@ export const auth = betterAuth({
         }
       },
     }),
+    apiKey({
+      apiKeyHeaders: ['x-api-key'],
+      customAPIKeyGetter: (ctx) => {
+        const headers = ctx.headers ?? ctx.request?.headers;
+        const dedicated = headers?.get('x-api-key');
+        if (dedicated) return dedicated;
+        const authorization = headers?.get('authorization');
+        if (authorization?.toLowerCase().startsWith('bearer ')) {
+          const token = authorization.slice(7).trim();
+          if (token.startsWith('belong_')) return token;
+        }
+        return null;
+      },
+      defaultPrefix: 'belong_',
+      requireName: true,
+      enableMetadata: true,
+      enableSessionForAPIKeys: true,
+      rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 600 },
+      keyExpiration: {
+        defaultExpiresIn: 60 * 60 * 24 * 90,
+        minExpiresIn: 1,
+        maxExpiresIn: 365,
+      },
+    }),
   ],
   socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
 });
@@ -176,10 +201,24 @@ const sessionResponseCache = new Map<
 let cacheGeneration = 0;
 
 /**
+ * API keys are validated per request (so quota and revocation always apply); keep them out of
+ * both session caches.
+ */
+function usesApiKey(headers: Headers) {
+  if (headers.get('x-api-key')) return true;
+  const authorization = headers.get('authorization');
+  return (
+    !!authorization?.toLowerCase().startsWith('bearer ') &&
+    authorization.slice(7).trim().startsWith('belong_')
+  );
+}
+
+/**
  * Key by every credential better-auth could authenticate, so unrelated cookies (analytics,
  * CDN) don't split the cache and a shared header can't reuse another user's session.
  */
-function sessionCacheKey(headers: Headers) {
+export function sessionCacheKey(headers: Headers) {
+  if (usesApiKey(headers)) return '';
   const parts: string[] = [];
   const cookie = headers.get('cookie');
   if (cookie) {

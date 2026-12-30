@@ -15,6 +15,7 @@
     "docker:push": "tag=${TAG:-latest} && docker push ghcr.io/rodneyosodo/belong/web:$tag && docker push ghcr.io/rodneyosodo/belong/web:latest"
   },
   "dependencies": {
+    "@better-auth/api-key": "1.7.32",
     "@dagrejs/dagre": "^3.1.1",
     "@tanstack/react-router": "^1.170.40",
     "@tanstack/react-router-devtools": "^1.167.2",

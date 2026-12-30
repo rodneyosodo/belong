@@ -76,7 +76,6 @@ const BUILT_IN_METADATA = new Set([
   'notes',
   'middle_name',
   'clan',
-  'maiden_name',
   'nickname',
   'aliases',
   'birth_place',
@@ -85,7 +84,6 @@ const BUILT_IN_METADATA = new Set([
   'education',
   'nationality',
   'religion',
-  'contact',
   'species',
   'owner_id',
 ]);
@@ -108,12 +106,20 @@ const CUSTOM_FACT_PREFIX = 'belong:';
 /** Application-control metadata keys must never be set by an imported FACT. */
 const factTarget = (key: string) => (key === 'species' || key === 'owner_id' ? `fact_${key}` : key);
 
-const noteValue = (node: Record_ | undefined) => (node?.value ?? '').replaceAll('@@', '@').trim();
+const noteValue = (node: Record_ | undefined, notes?: Map<string, string>) => {
+  const raw = node?.value ?? '';
+  const resolved = notes && /^@.+@$/.test(raw.trim()) ? (notes.get(raw.trim()) ?? raw) : raw;
+  return resolved.replaceAll('@@', '@').trim();
+};
 
 export function toGedcomDate(date: string): string {
   const d = parseDate(date);
   if (!d) return '';
-  if (d.decade) return `BET ${d.year} AND ${d.year + 9}`;
+  if (d.decade) {
+    if (d.qualifier === 'before') return `BEF ${d.year}`;
+    if (d.qualifier === 'after') return `AFT ${d.year + 9}`;
+    return `BET ${d.year} AND ${d.year + 9}`;
+  }
   const qualifier = { '': '', about: 'ABT ', before: 'BEF ', after: 'AFT ' }[d.qualifier];
   const month = d.month ? GEDCOM_MONTHS[d.month - 1] : '';
   return qualifier + [d.day, month, d.year].filter(Boolean).join(' ');
@@ -130,7 +136,7 @@ export function parseGedcom(text: string): ParsedGedcom {
   for (const r of records) {
     if (r.tag !== 'SOUR' || !r.xref) continue;
     const noteNode = child(r, 'NOTE');
-    const note = noteValue(noteNode);
+    const note = noteValue(noteNode, notes);
     const title =
       valueAt(r, 'TITL') || valueAt(r, 'TEXT') || note || r.value.trim().replaceAll('@@', '@');
     if (!title) continue;
@@ -216,10 +222,10 @@ export function parseGedcom(text: string): ParsedGedcom {
         if (/^@.+@$/.test(raw)) {
           const found = sourceRecords.get(raw);
           if (!found) return [];
-          const citationNote = noteValue(child(c, 'NOTE'));
+          const citationNote = noteValue(child(c, 'NOTE'), notes);
           return [{ ...found, note: [found.note, citationNote].filter(Boolean).join('\n\n') }];
         }
-        return [{ title: raw, url: '', note: noteValue(child(c, 'NOTE')) }];
+        return [{ title: raw, url: '', note: noteValue(child(c, 'NOTE'), notes) }];
       });
     persons.push({
       first_name: first,
@@ -239,6 +245,24 @@ export function parseGedcom(text: string): ParsedGedcom {
     }
   }
   if (persons.length === 0) throw new Error('No people found in this file.');
+
+  const siblingLinks: { a: number; b: number; type: string }[] = [];
+  for (const r of records) {
+    if (r.tag !== 'INDI' || !r.xref) continue;
+    const from = index.get(r.xref);
+    if (from === undefined) continue;
+    for (const asso of r.children.filter((c) => c.tag === 'ASSO')) {
+      const to = index.get(asso.value.trim());
+      if (to === undefined || to === from) continue;
+      const rela = valueAt(asso, 'RELA').toLowerCase();
+      if (!/sibling/.test(rela)) continue;
+      siblingLinks.push({
+        a: from,
+        b: to,
+        type: /half/.test(rela) ? 'half-sibling' : 'sibling',
+      });
+    }
+  }
 
   const relationships = new Map<string, ParsedRelationship>();
   const relate = (a: number, b: number, type: string, metadata = {}) => {
@@ -262,12 +286,19 @@ export function parseGedcom(text: string): ParsedGedcom {
           }
           return [{ i, node: c }];
         });
-    const parents = [...find('HUSB'), ...find('WIFE')];
-    if (parents.length === 2) {
+    const parents = [
+      ...find('HUSB').map((p) => ({ ...p, role: 'father' as const })),
+      ...find('WIFE').map((p) => ({ ...p, role: 'mother' as const })),
+    ];
+    const coupleFlag = child(r, '_BELONG_COUPLE')?.value.trim().toUpperCase();
+    if (parents.length === 2 && coupleFlag !== 'N') {
+      const status = (
+        valueAt(r, '_BELONG_STATUS') || (child(r, 'DIV') ? 'divorced' : '')
+      ).toLowerCase();
       const marriage = {
         date: fromGedcomDate(valueAt(r, 'MARR', 'DATE')),
         place: valueAt(r, 'MARR', 'PLAC'),
-        status: child(r, 'DIV') ? 'divorced' : '',
+        status,
       };
       relate(
         parents[0].i,
@@ -278,21 +309,19 @@ export function parseGedcom(text: string): ParsedGedcom {
     }
     for (const { i, node } of find('CHIL')) {
       const pedi = pedigree.get(`${node.value.trim()} ${r.xref}`) ?? '';
-      parents.forEach((parent, n) => {
+      for (const parent of parents) {
         // Family Tree Maker and Ancestry put the relationship on CHIL, per parent.
-        const own = valueAt(
-          node,
-          n === 0 && parents.length === 2 ? '_FREL' : '_MREL',
-        ).toLowerCase();
+        const own = valueAt(node, parent.role === 'father' ? '_FREL' : '_MREL').toLowerCase();
         const kind = own || pedi;
         relate(
           parent.i,
           i,
           /adopt/.test(kind) ? 'adopted' : /step/.test(kind) ? 'step-parent' : 'child',
         );
-      });
+      }
     }
   }
+  for (const link of siblingLinks) relate(link.a, link.b, link.type);
   return { persons, relationships: [...relationships.values()], warnings: [...new Set(warnings)] };
 }
 
@@ -379,6 +408,25 @@ export function toGedcom(
     if (place) put(level + 1, 'PLAC', place);
   };
 
+  const explicitSiblings = new Map<string, { id: string; type: string }[]>();
+  for (const r of relationships) {
+    if (
+      (r.type !== 'sibling' && r.type !== 'half-sibling') ||
+      !xref.has(r.person_a_id) ||
+      !xref.has(r.person_b_id)
+    ) {
+      continue;
+    }
+    for (const [from, to] of [
+      [r.person_a_id, r.person_b_id],
+      [r.person_b_id, r.person_a_id],
+    ]) {
+      const list = explicitSiblings.get(from) ?? [];
+      if (!list.some((s) => s.id === to)) list.push({ id: to, type: r.type });
+      explicitSiblings.set(from, list);
+    }
+  }
+
   for (const s of sources) {
     lines.push(`0 ${sourceXref.get(s.id)} SOUR`);
     put(1, 'TITL', s.title.trim());
@@ -435,6 +483,10 @@ export function toGedcom(
         if (v7) put(3, 'PHRASE', 'step');
       }
     }
+    for (const sib of explicitSiblings.get(p.id) ?? []) {
+      put(1, 'ASSO', xref.get(sib.id)!);
+      put(2, 'RELA', sib.type === 'half-sibling' ? 'half-sibling' : 'sibling');
+    }
   }
   for (const f of famList) {
     lines.push(`0 ${f.xref} FAM`);
@@ -444,8 +496,13 @@ export function toGedcom(
     for (const p of people) put(1, p === husband ? 'HUSB' : 'WIFE', xref.get(p.id));
     for (const c of f.children) put(1, 'CHIL', xref.get(c.id));
     const marriage = (f.couple?.metadata ?? {}) as Record<string, string | undefined>;
-    if (f.couple && marriage.status !== 'partner') {
-      event(1, 'MARR', marriage.date, marriage.place, true);
+    put(1, '_BELONG_COUPLE', f.couple ? 'Y' : 'N');
+    if (f.couple) {
+      if (marriage.status) put(1, '_BELONG_STATUS', marriage.status);
+      const partner = marriage.status === 'partner';
+      if (!partner || marriage.date || marriage.place) {
+        event(1, 'MARR', marriage.date, marriage.place, !partner);
+      }
       if (marriage.status === 'divorced') put(1, 'DIV', 'Y');
     }
   }
