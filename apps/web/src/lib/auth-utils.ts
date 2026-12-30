@@ -1,34 +1,11 @@
 import { redirect } from '@tanstack/react-router';
 
-import { env } from './env';
+import { getSession } from './session';
+
+export { getSession };
+export type { SessionData } from './session';
 
 const authRoutes = ['/login', '/signup', '/forgot-password', '/reset-password'];
-
-export interface SessionData {
-  user: {
-    id: string;
-    email: string;
-    name: string;
-    image?: string;
-    isAnonymous?: boolean;
-  } | null;
-  session: {
-    id: string;
-    userId: string;
-  } | null;
-}
-
-export async function getSession(): Promise<SessionData | null> {
-  try {
-    const res = await fetch(`${env.BELONG_BACKEND_URL}/api/auth/get-session`, {
-      credentials: 'include',
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
 
 export function isAuthRoute(pathname: string): boolean {
   return authRoutes.includes(pathname);

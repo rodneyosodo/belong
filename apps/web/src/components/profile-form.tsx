@@ -37,11 +37,11 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { AppSidebar } from '@/components/app-sidebar';
-import { authClient } from '@/lib/auth-client';
+import { authClient, useSession } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 
 export function ProfileForm() {
-  const { data: session, isPending, error, refetch } = authClient.useSession();
+  const { data: session, isPending, error, refetch } = useSession();
   const [profileLoading, setProfileLoading] = useState(false);
   const [uploadLoading, setUploadLoading] = useState(false);
   const [pwLoading, setPwLoading] = useState(false);

@@ -163,3 +163,114 @@ export const auth = betterAuth({
   ],
   socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
 });
+
+type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
+
+const SESSION_CACHE_TTL_MS = 15_000;
+const sessionCache = new Map<string, { session: Session; expires: number }>();
+const sessionResponseCache = new Map<
+  string,
+  { body: string; status: number; headers: Headers; expires: number }
+>();
+let cacheGeneration = 0;
+
+/**
+ * Key by every credential better-auth could authenticate, so unrelated cookies (analytics,
+ * CDN) don't split the cache and a shared header can't reuse another user's session.
+ */
+function sessionCacheKey(headers: Headers) {
+  const parts: string[] = [];
+  const cookie = headers.get('cookie');
+  if (cookie) {
+    for (const pair of cookie.split(';')) {
+      const index = pair.indexOf('=');
+      if (index === -1) continue;
+      const name = pair.slice(0, index).trim();
+      if (
+        name === 'better-auth.session_token' ||
+        name === '__Secure-better-auth.session_token' ||
+        name === '__Host-better-auth.session_token'
+      ) {
+        parts.push(`${name}=${pair.slice(index + 1).trim()}`);
+      }
+    }
+  }
+  const authorization = headers.get('authorization');
+  if (authorization) parts.push(`authorization:${authorization}`);
+  return parts.join('\n');
+}
+
+/** Drop cached sessions after anything that can change or revoke the current session. */
+export function invalidateSessionCache() {
+  cacheGeneration++;
+  sessionCache.clear();
+  sessionResponseCache.clear();
+}
+
+/** Cached raw response for GET /get-session, keeping better-auth's headers and refresh behavior. */
+export async function getSessionResponse(request: Request) {
+  const key = sessionCacheKey(request.headers);
+  if (!key || new URL(request.url).searchParams.has('disableRefresh')) {
+    return auth.handler(request);
+  }
+
+  const now = Date.now();
+  const cached = sessionResponseCache.get(key);
+  if (cached && cached.expires > now) {
+    return new Response(cached.body, { status: cached.status, headers: cached.headers });
+  }
+
+  const generation = cacheGeneration;
+  const response = await auth.handler(request);
+  const body = await response.text();
+  let expires = now + SESSION_CACHE_TTL_MS;
+  try {
+    const parsed = JSON.parse(body);
+    if (!parsed?.session?.expiresAt) expires = now + 2_000;
+    else {
+      const sessionExpiry = new Date(parsed.session.expiresAt).getTime();
+      if (Number.isFinite(sessionExpiry)) expires = Math.min(expires, sessionExpiry);
+    }
+  } catch {
+    expires = now;
+  }
+  if (response.status === 200 && expires > now && generation === cacheGeneration) {
+    const headers = new Headers(response.headers);
+    headers.delete('set-cookie');
+    headers.delete('content-length');
+    if (sessionResponseCache.size >= 10_000) sessionResponseCache.clear();
+    sessionResponseCache.set(key, {
+      body,
+      status: response.status,
+      headers,
+      expires,
+    });
+  }
+  return new Response(body, { status: response.status, headers: response.headers });
+}
+
+/** Session lookup for API handlers; repeated calls within a burst avoid another auth query. */
+export async function getSessionCached(headers: Headers) {
+  const key = sessionCacheKey(headers);
+  if (!key) return auth.api.getSession({ headers });
+
+  const now = Date.now();
+  const cached = sessionCache.get(key);
+  if (cached && cached.expires > now) return cached.session;
+
+  const generation = cacheGeneration;
+  const session = await auth.api.getSession({ headers });
+  let expires = now + SESSION_CACHE_TTL_MS;
+  if (!session) {
+    expires = now + 2_000;
+  } else {
+    const sessionExpiry = new Date(session.session.expiresAt).getTime();
+    if (Number.isFinite(sessionExpiry)) expires = Math.min(expires, sessionExpiry);
+  }
+
+  if (expires > now && generation === cacheGeneration) {
+    if (sessionCache.size >= 10_000) sessionCache.clear();
+    sessionCache.set(key, { session, expires });
+  }
+  return session;
+}

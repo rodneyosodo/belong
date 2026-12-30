@@ -18,7 +18,7 @@ import {
 import { ChevronsUpDownIcon, LogOutIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { authClient } from '@/lib/auth-client';
+import { authClient, useSession } from '@/lib/auth-client';
 
 export function NavUser({
   user,
@@ -30,7 +30,7 @@ export function NavUser({
   };
 }) {
   const { isMobile, setOpenMobile } = useSidebar();
-  const { data: session } = authClient.useSession();
+  const { data: session } = useSession();
   const navigate = useNavigate();
 
   const handleSignOut = async () => {

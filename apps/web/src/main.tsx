@@ -6,8 +6,21 @@ import '@workspace/ui/globals.css';
 import { StrictMode } from 'react';
 import ReactDOM from 'react-dom/client';
 
+import { env } from './lib/env';
+import { getSession } from './lib/session';
 // Import the generated route tree
 import { routeTree } from './routeTree.gen';
+
+// Start the API connection and session request before React renders the first route.
+const apiOrigin = new URL(env.BELONG_BACKEND_URL, window.location.origin).origin;
+if (apiOrigin !== window.location.origin) {
+  const link = document.createElement('link');
+  link.rel = 'preconnect';
+  link.href = apiOrigin;
+  link.crossOrigin = 'use-credentials';
+  document.head.appendChild(link);
+}
+void getSession();
 
 // Create a new router instance
 const router = createRouter({ routeTree });

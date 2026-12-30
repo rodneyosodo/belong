@@ -1,4 +1,4 @@
-import { auth } from './auth';
+import { getSessionCached } from './auth';
 import { pool } from './db';
 import type { Db } from './history';
 
@@ -22,14 +22,14 @@ const ALLOWED: Record<Exclude<Level, 'read'>, string[]> = {
 };
 
 export async function requireUser(context: Ctx) {
-  const session = await auth.api.getSession({ headers: context.request.headers });
+  const session = await getSessionCached(context.request.headers);
   if (!session?.user) throw new HttpError(401, 'Unauthorized');
   return session.user;
 }
 
 /** Throws unless the caller has `level` on the tree. Public trees grant `read` to anyone. */
 export async function requireTree(context: Ctx, treeId: string, level: Level) {
-  const session = await auth.api.getSession({ headers: context.request.headers });
+  const session = await getSessionCached(context.request.headers);
   const { rows } = await pool.query(
     `SELECT o."isPublic", m.role FROM organization o
      LEFT JOIN member m ON m."organizationId" = o.id AND m."userId" = $2
