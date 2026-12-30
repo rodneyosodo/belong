@@ -194,8 +194,8 @@ function prepareNewRelationships(id: string, raw: unknown[]): NewRelationship[] 
   for (const value of raw) {
     if (!value || typeof value !== 'object') throw new HttpError(400, 'Invalid relationship');
     const r = value as RelationshipInput;
-    const a = r.person_a_id;
-    const b = r.person_b_id;
+    const a = typeof r.person_a_id === 'string' ? r.person_a_id.toLowerCase() : r.person_a_id;
+    const b = typeof r.person_b_id === 'string' ? r.person_b_id.toLowerCase() : r.person_b_id;
     const type = r.type;
     if (a !== id && b !== id) {
       throw new HttpError(400, 'A new relative must be part of each connection');
@@ -215,7 +215,7 @@ function prepareNewRelationships(id: string, raw: unknown[]): NewRelationship[] 
       throw new HttpError(400, 'Invalid relationship id');
     }
     prepared.push({
-      id: isUuid(r.id) ? r.id : crypto.randomUUID(),
+      id: isUuid(r.id) ? r.id.toLowerCase() : crypto.randomUUID(),
       person_a_id: a,
       person_b_id: b,
       type,
@@ -248,7 +248,7 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
       throw new HttpError(400, 'Invalid person id');
     }
     // Let a client choose the id up front so it can show the new card before the server answers.
-    const id = isUuid(body.id) ? body.id : crypto.randomUUID();
+    const id = isUuid(body.id) ? body.id.toLowerCase() : crypto.randomUUID();
     const personFields: (string | boolean)[] = [
       id,
       treeId,

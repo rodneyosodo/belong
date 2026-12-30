@@ -172,19 +172,37 @@ const sessionResponseCache = new Map<
   string,
   { body: string; status: number; headers: Headers; expires: number }
 >();
+let cacheGeneration = 0;
 
-/** Key by the credential itself, so unrelated cookies (analytics, CDN) don't split the cache. */
+/**
+ * Key by every credential better-auth could authenticate, so unrelated cookies (analytics,
+ * CDN) don't split the cache and a shared header can't reuse another user's session.
+ */
 function sessionCacheKey(headers: Headers) {
-  const authorization = headers.get('authorization');
-  if (authorization) return `authorization:${authorization}`;
+  const parts: string[] = [];
   const cookie = headers.get('cookie');
-  if (!cookie) return '';
-  const match = cookie.match(/(?:^|;\s*)(?:__Secure-|__Host-)?better-auth\.session_token=([^;]+)/);
-  return match ? `session:${match[1]}` : '';
+  if (cookie) {
+    for (const pair of cookie.split(';')) {
+      const index = pair.indexOf('=');
+      if (index === -1) continue;
+      const name = pair.slice(0, index).trim();
+      if (
+        name === 'better-auth.session_token' ||
+        name === '__Secure-better-auth.session_token' ||
+        name === '__Host-better-auth.session_token'
+      ) {
+        parts.push(`${name}=${pair.slice(index + 1).trim()}`);
+      }
+    }
+  }
+  const authorization = headers.get('authorization');
+  if (authorization) parts.push(`authorization:${authorization}`);
+  return parts.join('\n');
 }
 
 /** Drop cached sessions after anything that can change or revoke the current session. */
 export function invalidateSessionCache() {
+  cacheGeneration++;
   sessionCache.clear();
   sessionResponseCache.clear();
 }
@@ -192,7 +210,9 @@ export function invalidateSessionCache() {
 /** Cached raw response for GET /get-session, keeping better-auth's headers and refresh behavior. */
 export async function getSessionResponse(request: Request) {
   const key = sessionCacheKey(request.headers);
-  if (!key) return auth.handler(request);
+  if (!key || new URL(request.url).searchParams.has('disableRefresh')) {
+    return auth.handler(request);
+  }
 
   const now = Date.now();
   const cached = sessionResponseCache.get(key);
@@ -200,6 +220,7 @@ export async function getSessionResponse(request: Request) {
     return new Response(cached.body, { status: cached.status, headers: cached.headers });
   }
 
+  const generation = cacheGeneration;
   const response = await auth.handler(request);
   const body = await response.text();
   let expires = now + SESSION_CACHE_TTL_MS;
@@ -213,7 +234,7 @@ export async function getSessionResponse(request: Request) {
   } catch {
     expires = now;
   }
-  if (response.status === 200 && expires > now) {
+  if (response.status === 200 && expires > now && generation === cacheGeneration) {
     const headers = new Headers(response.headers);
     headers.delete('set-cookie');
     headers.delete('content-length');
@@ -237,6 +258,7 @@ export async function getSessionCached(headers: Headers) {
   const cached = sessionCache.get(key);
   if (cached && cached.expires > now) return cached.session;
 
+  const generation = cacheGeneration;
   const session = await auth.api.getSession({ headers });
   let expires = now + SESSION_CACHE_TTL_MS;
   if (!session) {
@@ -246,7 +268,7 @@ export async function getSessionCached(headers: Headers) {
     if (Number.isFinite(sessionExpiry)) expires = Math.min(expires, sessionExpiry);
   }
 
-  if (expires > now) {
+  if (expires > now && generation === cacheGeneration) {
     if (sessionCache.size >= 10_000) sessionCache.clear();
     sessionCache.set(key, { session, expires });
   }
