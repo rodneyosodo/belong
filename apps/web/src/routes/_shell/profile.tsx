@@ -38,6 +38,7 @@ import {
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { ApiKeysCard } from '@/components/api-keys';
 import { authClient, useSession } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 
@@ -373,6 +374,8 @@ function ProfileForm() {
             </CardContent>
           </Card>
         </form>
+
+        <ApiKeysCard />
 
         <Card>
           <CardHeader>

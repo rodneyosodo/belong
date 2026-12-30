@@ -39,9 +39,9 @@ backups with photos.
   `auth_sign_in`, `auth_sign_up` or `auth_guest`, call `api_key_create` to get a long-lived,
   revocable key, then send it on later requests as `Authorization: Bearer belong_...` or
   `x-api-key: belong_...`. Keys are stored hashed, expire after 90 days by default and can be
-  managed with `api_key_list`, `api_key_update` and `api_key_delete`. Session bearer tokens are
-  still accepted for short-lived use. Without a token you can still read public trees. Tools
-  forward the same permissions as the UI.
+  managed with `api_key_list`, `api_key_update` and `api_key_delete`, or from **Profile → API
+  keys** in the web UI. Session bearer tokens are still accepted for short-lived use. Without a
+  token you can still read public trees. Tools forward the same permissions as the UI.
 - **Discovery:** send `initialize` followed by `tools/list` to see all 90 tools and their JSON
   schemas. Tool failures come back as `isError: true` results with a readable message.
 
