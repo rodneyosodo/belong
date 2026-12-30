@@ -68,6 +68,7 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
         title: t.name,
         url: `/tree/${t.id}`,
         count: Number(t.person_count ?? 0),
+        badge: t.kind === 'combined' ? 'Combined' : undefined,
       })),
     },
     {
@@ -78,6 +79,7 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
         title: t.name,
         url: `/tree/${t.id}`,
         count: Number(t.person_count ?? 0),
+        badge: t.kind === 'combined' ? 'Combined' : undefined,
       })),
     },
   ];

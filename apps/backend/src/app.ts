@@ -6,6 +6,7 @@ import { HttpError, requireTree, requireUser } from './lib/access';
 import { auth, frontendUrl, getSessionResponse, invalidateSessionCache } from './lib/auth';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
+import { combinedRoutes } from './routes/combined';
 import { fieldRoutes, sourceRoutes } from './routes/extras';
 import { familyRoutes, mediaRoutes } from './routes/family';
 import { mcpRoutes } from './routes/mcp';
@@ -82,6 +83,7 @@ const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
   .all('/api/auth/*', betterAuthView, { parse: 'none' })
   .use(backupRoutes)
   .use(treeRoutes)
+  .use(combinedRoutes)
   .use(personRoutes)
   .use(singletonPersonRoutes)
   .use(familyRoutes)

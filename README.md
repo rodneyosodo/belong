@@ -5,6 +5,7 @@ A self-hosted family tree application. Build, visualize, and share your family t
 ## Features
 
 - **Tree canvas** — add relatives from any card, drag between cards to connect people, search, focus on one branch, lossless undo and redo. Arrange down, across or by hand
+- **Combined trees** — link two or more separate trees into a live, read-only view that matches shared people and updates as the source trees change
 - **Fan chart** — up to six generations of ancestors around one person
 - **Relationships** — biological, adopted and step-parents, partners, marriages and divorces, pets, and a finder that names how any two people are related
 - **Stories** — memories with dates, people, photos, audio, video and documents, on a timeline that also collects births, weddings, moves and deaths

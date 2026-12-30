@@ -18,6 +18,7 @@ import { ageOf, formatDate, isDeceased, lifespan } from '@/lib/dates';
 import { completeness, isPet, lineageOf, nameOf, type Link } from '@/lib/family';
 import { MAIN_DETAILS, MORE_DETAILS } from '@/lib/fields';
 
+import { CombinedPersonSection } from './combined-person';
 import { PARENT_KINDS, parentKind } from './context-menu';
 import { History } from './history';
 import { AttachButton, MediaTile, MemoryDialog, timeline, TimelineEntry } from './memories';
@@ -62,7 +63,18 @@ export function Inspector({
   onNameFocused: () => void;
 }) {
   const tree = useTree();
-  const { family, canEdit, isMember, treeId, updatePerson, memories, places, media, fields } = tree;
+  const {
+    family,
+    canEdit,
+    isMember,
+    treeId,
+    updatePerson,
+    memories,
+    places,
+    media,
+    fields,
+    combined,
+  } = tree;
   const [tab, setTab] = useState<'about' | 'family' | 'timeline' | 'history'>('about');
   const [editing, setEditing] = useState<Memory | 'new' | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -169,6 +181,7 @@ export function Inspector({
                 {next} next.
               </p>
             )}
+            {combined && <CombinedPersonSection person={person} onSelect={onSelect} />}
             <div className="grid grid-cols-2 gap-3">
               <Field label={pet ? 'Name' : 'First name'}>
                 {(id) => (

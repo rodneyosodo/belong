@@ -5,6 +5,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import {
   BookOpenIcon,
+  CombineIcon,
   CopyCheckIcon,
   DownloadIcon,
   FanIcon,
@@ -334,6 +335,15 @@ function TreePage() {
         <div className={cn(BAR, 'min-w-0 gap-1 pr-3 md:max-w-full md:justify-self-start')}>
           <SidebarTrigger />
           <TreeName />
+          {tree?.kind === 'combined' && (
+            <span
+              title={`Live combined view of ${tree.source_count ?? tree.sources?.length ?? 0} source trees`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E8E4D8] px-2 py-0.5 text-[10px] font-semibold text-[#2F5D4A]"
+            >
+              <CombineIcon className="size-3" />
+              <span className="max-sm:sr-only">Combined</span>
+            </span>
+          )}
           {canEdit && !canvas && <SaveBadge />}
         </div>
         {/* On a phone this is the bar along the bottom, within reach of a thumb. */}
@@ -386,7 +396,7 @@ function TreePage() {
             onPrint={empty ? undefined : () => setPrinting(true)}
             onBook={empty ? undefined : () => setBooking(true)}
           />
-          {tree?.user_role === 'owner' && (
+          {tree?.user_role === 'owner' && tree.kind !== 'combined' && (
             <PrimaryButton
               aria-label="Invite family"
               className="h-8 rounded-xl px-2.5 xl:px-3.5"
@@ -409,7 +419,16 @@ function TreePage() {
             </div>
           ) : empty && (view === 'tree' || view === 'fan') ? (
             <div className="flex h-full items-center justify-center">
-              <Empty icon={NetworkIcon} title={canEdit ? 'Start with you' : 'Nobody here yet'}>
+              <Empty
+                icon={NetworkIcon}
+                title={
+                  canEdit
+                    ? 'Start with you'
+                    : tree?.kind === 'combined'
+                      ? 'No one to show yet'
+                      : 'Nobody here yet'
+                }
+              >
                 {canEdit && (
                   <>
                     <p>The rest of the family grows from these cards.</p>
@@ -433,6 +452,24 @@ function TreePage() {
                         <UploadIcon className="size-4" /> Import GEDCOM
                       </Link>
                     </div>
+                  </>
+                )}
+                {!canEdit && tree?.kind === 'combined' && (
+                  <>
+                    <p>
+                      This combined tree pulls people in live from its source trees. Add at least
+                      two source trees, or make sure you can open them.
+                    </p>
+                    {tree.user_role === 'owner' && (
+                      <Link
+                        to="/tree/$id/settings"
+                        params={{ id }}
+                        search={{ tab: 'sources' }}
+                        className="mt-2 inline-block font-medium text-[#2F5D4A] underline"
+                      >
+                        Choose source trees
+                      </Link>
+                    )}
                   </>
                 )}
               </Empty>
@@ -676,7 +713,7 @@ function FilesMenu({
       </IconButton>
       {open && (
         <div className="absolute top-full right-0 z-30 mt-2 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border border-[#DAD6C9] bg-white py-1 shadow-lg">
-          {tree.user_role === 'owner' && (
+          {tree.user_role === 'owner' && tree.kind !== 'combined' && (
             <Link
               to="/tree/$id/settings"
               params={{ id: treeId }}

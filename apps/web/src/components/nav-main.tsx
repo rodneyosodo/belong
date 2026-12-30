@@ -28,6 +28,7 @@ export function NavMain({
       title: string;
       url: string;
       count?: number;
+      badge?: string;
     }[];
   }[];
 }) {
@@ -58,6 +59,11 @@ export function NavMain({
                       render={<a href={subItem.url} onClick={() => setOpenMobile(false)} />}
                     >
                       <span className="line-clamp-2 min-w-0 leading-tight">{subItem.title}</span>
+                      {subItem.badge && (
+                        <span className="bg-sidebar-accent text-sidebar-accent-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold">
+                          {subItem.badge}
+                        </span>
+                      )}
                       {subItem.count !== undefined && (
                         <span className="text-muted-foreground ms-auto shrink-0 text-xs">
                           {subItem.count}

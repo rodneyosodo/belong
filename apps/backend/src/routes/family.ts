@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
+import { aggregateCombined, isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 
 const MEMORY_QUERY = `
@@ -64,6 +65,9 @@ const one = async (query: string, id: string) =>
 export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/memories', async (context) => {
     await requireTree(context, context.params.id, 'read');
+    if (await isCombinedTree(context.params.id)) {
+      return (await aggregateCombined(context, context.params.id)).memories;
+    }
     const { rows } = await pool.query(
       `${MEMORY_QUERY} WHERE m.organization_id = $1 ORDER BY m.created_at`,
       [context.params.id],
@@ -132,6 +136,9 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
   })
   .get('/places', async (context) => {
     await requireTree(context, context.params.id, 'read');
+    if (await isCombinedTree(context.params.id)) {
+      return (await aggregateCombined(context, context.params.id)).places;
+    }
     const { rows } = await pool.query(
       `${PLACE_QUERY} WHERE p.organization_id = $1 ORDER BY p.created_at`,
       [context.params.id],
@@ -194,6 +201,9 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
   })
   .get('/media', async (context) => {
     await requireTree(context, context.params.id, 'read');
+    if (await isCombinedTree(context.params.id)) {
+      return (await aggregateCombined(context, context.params.id)).media;
+    }
     const { rows } = await pool.query(
       `SELECT ${MEDIA_COLUMNS} FROM media WHERE organization_id = $1 ORDER BY created_at`,
       [context.params.id],

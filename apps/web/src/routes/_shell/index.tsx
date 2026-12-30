@@ -17,6 +17,7 @@ import {
   SearchIcon,
   PlusIcon,
   Trash2Icon,
+  CombineIcon,
 } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
@@ -27,6 +28,14 @@ import { backupApi, treeApi, type Tree } from '@/lib/api';
 export const Route = createFileRoute('/_shell/')({
   component: HomePage,
 });
+
+function CombinedBadge() {
+  return (
+    <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-[#2F5D4A] shadow-sm">
+      <CombineIcon className="size-3" /> Combined
+    </span>
+  );
+}
 
 function timeAgo(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -233,6 +242,7 @@ function HomePage() {
                 key={tree.id}
                 className="group relative overflow-hidden rounded-2xl border border-[#DAD6C9] bg-white shadow-sm"
               >
+                {tree.kind === 'combined' && <CombinedBadge />}
                 <a href={`/tree/${tree.id}`} className="block">
                   <div
                     className="flex h-28 items-center justify-center bg-[#E8E4D8]"
@@ -286,8 +296,9 @@ function HomePage() {
             {sharedTrees.filter(matches).map((tree) => (
               <div
                 key={tree.id}
-                className="overflow-hidden rounded-2xl border border-[#DAD6C9] bg-white shadow-sm"
+                className="relative overflow-hidden rounded-2xl border border-[#DAD6C9] bg-white shadow-sm"
               >
+                {tree.kind === 'combined' && <CombinedBadge />}
                 <a href={`/tree/${tree.id}`} className="block">
                   <div
                     className="flex h-28 items-center justify-center bg-[#C4B896]"

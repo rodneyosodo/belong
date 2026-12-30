@@ -2,9 +2,16 @@ import { Elysia } from 'elysia';
 
 import { HttpError, requireTree, requireUser, str } from '../lib/access';
 import { auth } from '../lib/auth';
-import { pool } from '../lib/db';
+import {
+  aggregateCombined,
+  isCombinedTree,
+  markCombinedTree,
+  treeSourceDetails,
+  validateCombinedSourceIds,
+} from '../lib/combined';
+import { pool, transaction } from '../lib/db';
 
-const toTree = (o: any) => ({
+export const toTree = (o: any) => ({
   id: o.id,
   name: o.name,
   slug: o.slug,
@@ -15,16 +22,53 @@ const toTree = (o: any) => ({
   updated_at: o.updated_at ?? o.createdAt,
   person_count: o.person_count ?? 0,
   member_count: o.member_count ?? 1,
+  kind: o.is_combined ? ('combined' as const) : ('standard' as const),
+  source_count: o.source_count ?? 0,
 });
 
-const TREE_QUERY = `
+export const TREE_QUERY = `
   SELECT o.*,
     (SELECT count(*)::int FROM persons p WHERE p.organization_id = o.id AND p.deleted_at IS NULL) AS person_count,
     (SELECT count(*)::int FROM member x WHERE x."organizationId" = o.id) AS member_count,
+    EXISTS (SELECT 1 FROM combined_trees c WHERE c.organization_id = o.id) AS is_combined,
+    (SELECT count(*)::int FROM combined_tree_sources s WHERE s.organization_id = o.id) AS source_count,
     greatest(o."createdAt",
       (SELECT max(p.updated_at) FROM persons p WHERE p.organization_id = o.id),
       (SELECT max(e.updated_at) FROM memories e WHERE e.organization_id = o.id)) AS updated_at
   FROM organization o`;
+
+function latest(...stamps: (string | null | undefined)[]) {
+  return stamps
+    .filter((s): s is string => !!s)
+    .reduce((best, stamp) => (new Date(stamp) > new Date(best) ? stamp : best));
+}
+
+/** Fills a combined tree's people count and freshness from its live merged view. */
+export function withCombinedStats(tree: any, data: { persons: any[]; memories: any[] }) {
+  tree.person_count = data.persons.length;
+  tree.updated_at = latest(
+    tree.updated_at,
+    ...data.persons.map((p) => p.updated_at),
+    ...data.memories.map((m) => m.updated_at),
+  );
+  return tree;
+}
+
+export async function treeDetail(
+  context: { request: Request },
+  treeId: string,
+  role?: string | null,
+  withStats = true,
+) {
+  const { rows } = await pool.query(`${TREE_QUERY} WHERE o.id = $1`, [treeId]);
+  if (rows.length === 0) throw new HttpError(404, 'Tree not found');
+  const tree: Record<string, any> = { ...toTree(rows[0]), user_role: role ?? 'public' };
+  if (tree.kind === 'combined') {
+    tree.sources = await treeSourceDetails(context, treeId);
+    if (withStats) withCombinedStats(tree, await aggregateCombined(context, treeId));
+  }
+  return tree;
+}
 
 export async function createTree(headers: Headers, name: string, description: string) {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -48,7 +92,16 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
        WHERE m."userId" = $1 ORDER BY t.updated_at DESC`,
       [user.id],
     );
-    const trees = rows.map((r) => ({ ...toTree(r), user_role: r.role }));
+    const stats = new URL(context.request.url).searchParams.get('stats') !== '0';
+    const trees = await Promise.all(
+      rows.map(async (r) => {
+        const tree: Record<string, any> = { ...toTree(r), user_role: r.role };
+        if (stats && tree.kind === 'combined') {
+          withCombinedStats(tree, await aggregateCombined(context, tree.id));
+        }
+        return tree;
+      }),
+    );
     return {
       owned: trees.filter((t) => t.user_role === 'owner'),
       shared: trees.filter((t) => t.user_role !== 'owner'),
@@ -56,15 +109,35 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   })
   .post('/', async (context) => {
     await requireUser(context);
-    const body = (context.body ?? {}) as { name?: string; description?: string };
+    const body = (context.body ?? {}) as {
+      name?: string;
+      description?: string;
+      source_tree_ids?: unknown;
+    };
     const name = str(body.name, 200);
     if (!name) throw new HttpError(400, 'Tree name is required');
+    if (body.source_tree_ids !== undefined) {
+      const sourceIds = await validateCombinedSourceIds(context, body.source_tree_ids);
+      const org = await createTree(context.request.headers, name, str(body.description));
+      try {
+        await transaction(async (db) => markCombinedTree(org.id, sourceIds, db));
+      } catch (err) {
+        await auth.api
+          .deleteOrganization({
+            body: { organizationId: org.id },
+            headers: context.request.headers,
+          })
+          .catch(() => {});
+        throw err;
+      }
+      return treeDetail(context, org.id, 'owner');
+    }
     return toTree(await createTree(context.request.headers, name, str(body.description)));
   })
   .get('/:id', async (context) => {
     const { role } = await requireTree(context, context.params.id, 'read');
-    const { rows } = await pool.query(`${TREE_QUERY} WHERE o.id = $1`, [context.params.id]);
-    return { ...toTree(rows[0]), user_role: role ?? 'public' };
+    const stats = new URL(context.request.url).searchParams.get('stats') !== '0';
+    return treeDetail(context, context.params.id, role, stats);
   })
   .put('/:id', async (context) => {
     const treeId = context.params.id;
@@ -75,6 +148,21 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       cover_image?: string;
       is_public?: boolean;
     };
+
+    if (body.is_public === true && (await isCombinedTree(treeId))) {
+      const { rows } = await pool.query(
+        `SELECT o.name FROM combined_tree_sources s
+         JOIN organization o ON o.id = s.source_tree_id
+         WHERE s.organization_id = $1 AND NOT o."isPublic"`,
+        [treeId],
+      );
+      if (rows.length > 0) {
+        throw new HttpError(
+          400,
+          `Make every source tree public first (${rows.map((r) => r.name).join(', ')}), or keep this combined tree private`,
+        );
+      }
+    }
 
     const updateData: Record<string, unknown> = {};
     if (body.name !== undefined) updateData.name = body.name.trim();
@@ -91,7 +179,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
     });
 
     if (!org) throw new HttpError(404, 'Tree not found');
-    return toTree(org);
+    return treeDetail(context, treeId, 'owner');
   })
   .delete('/:id', async (context) => {
     const treeId = context.params.id;
@@ -105,6 +193,9 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   .get('/:id/layout', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'read');
+    if (await isCombinedTree(treeId)) {
+      return { layout_mode: 'TB', node_positions: {}, layouts: {} };
+    }
     const { rows } = await pool.query(
       `SELECT layout_mode, node_positions FROM tree_layouts WHERE organization_id = $1 ORDER BY updated_at DESC`,
       [treeId],
