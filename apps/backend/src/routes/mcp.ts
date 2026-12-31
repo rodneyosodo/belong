@@ -506,7 +506,7 @@ const tools: ToolDef[] = [
   ),
   tool(
     'auth_upload_avatar',
-    'Upload an avatar image for the current user (image up to 5 MB).',
+    'Upload an avatar image for the current user (image up to 5 MB, resized and served as WebP).',
     {
       type: 'object',
       properties: { ...fileArgsSchema },
@@ -738,7 +738,7 @@ const tools: ToolDef[] = [
   ),
   tool(
     'tree_upload_cover',
-    'Upload a cover image for a tree (image up to 5 MB).',
+    'Upload a cover image for a tree (image up to 5 MB, resized and served as WebP).',
     {
       type: 'object',
       properties: { tree_id: treeIdSchema, ...fileArgsSchema },
@@ -1688,7 +1688,7 @@ const tools: ToolDef[] = [
   ),
   tool(
     'media_upload',
-    'Upload a photo, PDF, text, audio or video file (under 10 MB) to a tree, attaching it to a person or memory.',
+    'Upload a photo, PDF, text, audio or video file (under 10 MB) to a tree, attaching it to a person or memory. Photos are resized and converted to WebP.',
     {
       type: 'object',
       properties: {
@@ -1710,7 +1710,7 @@ const tools: ToolDef[] = [
   ),
   tool(
     'media_get',
-    'Download a media file as base64 with its mime type.',
+    'Download a media file as base64 with its mime type (photos are stored as WebP).',
     {
       type: 'object',
       properties: { media_id: mediaIdSchema },

@@ -1,5 +1,5 @@
 /** Shrinks a photo in the browser so uploads stay small. Files that aren't photos pass through. */
-export async function shrinkPhoto(file: File, max = 1800): Promise<File> {
+export async function shrinkPhoto(file: File, max = 2048): Promise<File> {
   if (!/^image\/(jpeg|png|webp|avif|heic|heif|bmp)$/.test(file.type)) return file;
   let bitmap: ImageBitmap;
   try {
@@ -18,8 +18,11 @@ export async function shrinkPhoto(file: File, max = 1800): Promise<File> {
 
 export async function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
   const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/jpeg', 0.88);
+    canvas.toBlob(resolve, 'image/webp', 0.85);
   });
   if (!blob) throw new Error('This photo could not be processed');
-  return new File([blob], name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  // Browsers without WebP encoding fall back to PNG, so use the type they produced.
+  const type = blob.type || 'image/webp';
+  const ext = type === 'image/webp' ? '.webp' : '.png';
+  return new File([blob], name.replace(/\.\w+$/, '') + ext, { type });
 }

@@ -9,6 +9,9 @@ import {
   privatizeDependentCombinedTrees,
   withVisibilityLock,
 } from './lib/combined';
+import { pool } from './lib/db';
+import { deleteImageUrl, readImage, saveImage } from './lib/files';
+import { optimizeImage } from './lib/images';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
 import { combinedRoutes } from './routes/combined';
@@ -62,13 +65,18 @@ const betterAuthView = async (context: Context) => {
   return 'Method Not Allowed';
 };
 
-/** Avatars and covers are small enough to live inline on the row as data URLs. */
-async function imageDataUrl(body: unknown) {
+const UPLOAD_IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|avif)$/;
+
+/** Reads an avatar/cover upload, resizes it and converts it to WebP for the web. */
+async function processedImage(body: unknown, maxDimension: number, quality: number) {
   const file = (body as { file?: unknown } | undefined)?.file;
   if (!(file instanceof File)) throw new HttpError(400, 'No file provided');
-  if (!file.type.startsWith('image/')) throw new HttpError(400, 'File must be an image');
+  const mime = file.type.split(';')[0];
+  if (!UPLOAD_IMAGE_TYPES.test(mime)) throw new HttpError(400, 'File must be an image');
   if (file.size > 5 * 1024 * 1024) throw new HttpError(400, 'File must be under 5MB');
-  return `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`;
+  const original = new Uint8Array(await file.arrayBuffer());
+  const optimized = await optimizeImage(original, mime, { maxDimension, quality });
+  return optimized ?? { data: original, mime };
 }
 
 const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
@@ -121,23 +129,50 @@ const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
   .use(collabRoutes)
   .use(joinRoutes)
   .post('/api/upload/avatar', async (context) => {
-    await requireUser(context);
-    await auth.api.updateUser({
-      body: { image: await imageDataUrl(context.body) },
-      headers: context.request.headers,
-    });
+    const user = await requireUser(context);
+    const image = await processedImage(context.body, 512, 82);
+    const saved = await saveImage(image.data, image.mime);
+    try {
+      await auth.api.updateUser({
+        body: { image: saved.url },
+        headers: context.request.headers,
+      });
+    } catch (err) {
+      await deleteImageUrl(saved.url).catch(() => {});
+      throw err;
+    }
     invalidateSessionCache();
-    return { success: true };
+    await deleteImageUrl(user.image).catch(() => {});
+    return { success: true, image: saved.url };
   })
   .post('/api/upload/cover', async (context) => {
     const treeId = String((context.body as { treeId?: string })?.treeId ?? '');
     await requireTree(context, treeId, 'owner');
-    const coverImage = await imageDataUrl(context.body);
-    await auth.api.updateOrganization({
-      body: { organizationId: treeId, data: { coverImage } },
-      headers: context.request.headers,
-    });
-    return { success: true, cover_image: coverImage };
+    const image = await processedImage(context.body, 1600, 80);
+    const { rows } = await pool.query(`SELECT "coverImage" FROM organization WHERE id = $1`, [
+      treeId,
+    ]);
+    const saved = await saveImage(image.data, image.mime);
+    try {
+      await auth.api.updateOrganization({
+        body: { organizationId: treeId, data: { coverImage: saved.url } },
+        headers: context.request.headers,
+      });
+    } catch (err) {
+      await deleteImageUrl(saved.url).catch(() => {});
+      throw err;
+    }
+    await deleteImageUrl(rows[0]?.coverImage).catch(() => {});
+    return { success: true, cover_image: saved.url, image: saved.url };
+  })
+  .get('/api/images/:imageId', async (context) => {
+    const image = await readImage(context.params.imageId);
+    if (!image) throw new HttpError(404, 'Not found');
+    context.set.headers['content-type'] = image.mime;
+    context.set.headers['content-length'] = String(image.data.length);
+    context.set.headers['x-content-type-options'] = 'nosniff';
+    context.set.headers['cache-control'] = 'private, max-age=31536000, immutable';
+    return image.data;
   })
   .get('/', () => 'Belong API');
 

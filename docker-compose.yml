@@ -5,6 +5,8 @@ networks:
 
 volumes:
   belong-postgres-volume:
+  belong-hs5-data:
+  belong-hs5-metadata:
 
 services:
   db:
@@ -26,6 +28,22 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  hs5:
+    image: docker.io/uroni/hs5:latest
+    container_name: belong-hs5
+    restart: on-failure
+    networks:
+      - belong-network
+    volumes:
+      - belong-hs5-data:/data
+      - belong-hs5-metadata:/metadata
+    ports:
+      - 127.0.0.1:${BELONG_S3_PORT:-8085}:80
+    environment:
+      HS5_INIT_ROOT_ACCESS_KEY: ${BELONG_S3_ACCESS_KEY_ID}
+      HS5_INIT_ROOT_PASSWORD: ${BELONG_S3_SECRET_ACCESS_KEY}
+      HS5_INIT_CREATE_BUCKET: ${BELONG_S3_BUCKET}
 
   backend:
     image: ghcr.io/rodneyosodo/belong/backend:${BELONG_IMAGE_TAG:-latest}
@@ -49,9 +67,16 @@ services:
       BELONG_SMTP_USER: ${BELONG_SMTP_USER}
       BELONG_SMTP_PASS: ${BELONG_SMTP_PASS}
       BELONG_SMTP_FROM: ${BELONG_SMTP_FROM}
+      BELONG_S3_ENDPOINT: ${BELONG_S3_ENDPOINT}
+      BELONG_S3_BUCKET: ${BELONG_S3_BUCKET}
+      BELONG_S3_ACCESS_KEY_ID: ${BELONG_S3_ACCESS_KEY_ID}
+      BELONG_S3_SECRET_ACCESS_KEY: ${BELONG_S3_SECRET_ACCESS_KEY}
+      BELONG_S3_REGION: ${BELONG_S3_REGION}
     depends_on:
       db:
         condition: service_healthy
+      hs5:
+        condition: service_started
 
   web:
     image: ghcr.io/rodneyosodo/belong/web:${BELONG_IMAGE_TAG:-latest}

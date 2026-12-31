@@ -11,6 +11,7 @@ import { Loader2, XIcon, CrownIcon } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 
+import { mediaUrl } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 
 import { InviteForm } from './invite';
@@ -194,7 +195,7 @@ export function MembersPanel({ treeId }: MembersPanelProps) {
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <Avatar className="size-8">
-                      <AvatarImage src={member.user.image ?? undefined} />
+                      <AvatarImage src={mediaUrl(member.user.image ?? '') || undefined} />
                       <AvatarFallback className="text-xs">
                         {member.user.name.charAt(0).toUpperCase()}
                       </AvatarFallback>

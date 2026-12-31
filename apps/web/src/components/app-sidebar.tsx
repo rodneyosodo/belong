@@ -17,7 +17,7 @@ import { useState } from 'react';
 
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
-import { treeApi, type Tree } from '@/lib/api';
+import { mediaUrl, treeApi, type Tree } from '@/lib/api';
 import { useSession } from '@/lib/auth-client';
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -124,7 +124,7 @@ export function AppSidebar({ onTreesChanged: _onTreesChanged, ...props }: AppSid
           user={{
             name: user?.name ?? 'User',
             email: user?.email ?? '',
-            avatar: user?.image ?? '',
+            avatar: mediaUrl(user?.image ?? ''),
           }}
         />
       </SidebarFooter>

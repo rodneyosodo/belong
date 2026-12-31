@@ -427,7 +427,7 @@ export const mediaApi = {
   },
 };
 
-/** Avatars are stored as "/api/media/…" (or, for older ones, a data URL). */
+/** Photos, avatars and covers are stored as "/api/…" URLs (or, for older ones, a data URL). */
 export const mediaUrl = (src: string) => (src.startsWith('/') ? env.BELONG_BACKEND_URL + src : src);
 
 export const treeMembersApi = (treeId: string) =>

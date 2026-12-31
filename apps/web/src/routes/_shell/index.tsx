@@ -23,7 +23,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { NewTreeDialog } from '@/components/new-tree-dialog';
-import { backupApi, treeApi, type Tree } from '@/lib/api';
+import { backupApi, mediaUrl, treeApi, type Tree } from '@/lib/api';
 
 export const Route = createFileRoute('/_shell/')({
   component: HomePage,
@@ -249,7 +249,7 @@ function HomePage() {
                     style={
                       tree.cover_image
                         ? {
-                            backgroundImage: `url("${tree.cover_image}")`,
+                            backgroundImage: `url("${mediaUrl(tree.cover_image)}")`,
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }
@@ -305,7 +305,7 @@ function HomePage() {
                     style={
                       tree.cover_image
                         ? {
-                            backgroundImage: `url("${tree.cover_image}")`,
+                            backgroundImage: `url("${mediaUrl(tree.cover_image)}")`,
                             backgroundSize: 'cover',
                             backgroundPosition: 'center',
                           }

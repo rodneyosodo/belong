@@ -13,6 +13,7 @@ import {
   withVisibilityLock,
 } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
+import { deleteImageUrl, deleteStoredMedia, treeMediaKeys } from '../lib/files';
 
 export const toTree = (o: any) => ({
   id: o.id,
@@ -179,10 +180,16 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   .delete('/:id', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'owner');
+    const mediaKeys = await treeMediaKeys(treeId);
+    const { rows } = await pool.query(`SELECT "coverImage" FROM organization WHERE id = $1`, [
+      treeId,
+    ]);
     await auth.api.deleteOrganization({
       body: { organizationId: treeId },
       headers: context.request.headers,
     });
+    await deleteStoredMedia(mediaKeys);
+    await deleteImageUrl(rows[0]?.coverImage).catch(() => {});
     return { success: true };
   })
   .get('/:id/layout', async (context) => {
