@@ -3,9 +3,9 @@ import { Elysia } from 'elysia';
 import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
 import { aggregateCombined, isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
-import { deleteMediaKeysForMemory, deleteStoredMedia, readMediaBytes } from '../lib/files';
+import { deleteStoredMedia, readMediaBytes } from '../lib/files';
 import { optimizeImage, webpName } from '../lib/images';
-import { deleteObject, mediaObjectKey, putObject, storageEnabled } from '../lib/storage';
+import { mediaObjectKey, putObject, storageEnabled } from '../lib/storage';
 
 const MEMORY_QUERY = `
   SELECT m.id, m.organization_id AS tree_id, m.type, m.title, m.date, m.body, m.pinned, m.created_at, m.updated_at,
@@ -137,8 +137,15 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
     const { id: treeId, memoryId } = context.params;
     await requireTree(context, treeId, 'write');
     await requireRow('memories', treeId, memoryId);
-    await deleteMediaKeysForMemory(memoryId);
-    await pool.query(`DELETE FROM memories WHERE id = $1`, [memoryId]);
+    const mediaKeys = await transaction(async (db) => {
+      const { rows } = await db.query(
+        `DELETE FROM media WHERE memory_id = $1 RETURNING storage_key`,
+        [memoryId],
+      );
+      await db.query(`DELETE FROM memories WHERE id = $1`, [memoryId]);
+      return rows.map((row) => row.storage_key as string | null);
+    });
+    await deleteStoredMedia(mediaKeys);
     return { success: true };
   })
   .get('/places', async (context) => {
@@ -267,7 +274,7 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
       );
       return rows[0];
     } catch (err) {
-      if (storageKey) await deleteObject(storageKey);
+      if (storageKey) await deleteStoredMedia([storageKey]);
       throw err;
     }
   })

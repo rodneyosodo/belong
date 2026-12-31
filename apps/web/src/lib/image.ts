@@ -16,13 +16,20 @@ export async function shrinkPhoto(file: File, max = 2048): Promise<File> {
   return canvasFile(canvas, file.name);
 }
 
-export async function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/webp', 0.85);
+async function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, type, quality);
   });
+}
+
+export async function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
+  let blob = await canvasBlob(canvas, 'image/webp', 0.85);
+  // Browsers without WebP encoding fall back to PNG; prefer a smaller JPEG instead.
+  if (blob && blob.type !== 'image/webp') {
+    blob = (await canvasBlob(canvas, 'image/jpeg', 0.88)) ?? blob;
+  }
   if (!blob) throw new Error('This photo could not be processed');
-  // Browsers without WebP encoding fall back to PNG, so use the type they produced.
-  const type = blob.type || 'image/webp';
-  const ext = type === 'image/webp' ? '.webp' : '.png';
+  const type = blob.type || 'image/png';
+  const ext = type === 'image/webp' ? '.webp' : type === 'image/jpeg' ? '.jpg' : '.png';
   return new File([blob], name.replace(/\.\w+$/, '') + ext, { type });
 }

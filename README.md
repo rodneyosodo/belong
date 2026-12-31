@@ -122,7 +122,7 @@ docker compose -f docker-compose.yml --env-file .env up -d
 
 ### Prerequisites
 
-- [Bun](https://bun.sh/) >= 1.3
+- [Bun](https://bun.sh/) >= 1.4
 - [Docker](https://www.docker.com/) (for PostgreSQL)
 
 ### 1. Start the database

@@ -1,18 +1,34 @@
+/* eslint-disable no-console */
 import { isUuid } from './access';
 import { pool } from './db';
 import { deleteObject, getObject, imageObjectKey, putObject, storageEnabled } from './storage';
 
-export async function saveImage(bytes: Uint8Array, mime: string) {
+type Db = Pick<typeof pool, 'query'>;
+type RemoveObject = (key: string) => Promise<void>;
+type StorageDeps = { db?: Db; remove?: RemoveObject };
+
+export type ImageOwner = { type: 'user' | 'tree'; id: string };
+
+export async function saveImage(bytes: Uint8Array, mime: string, owner: ImageOwner) {
   const id = crypto.randomUUID();
   const storageKey = storageEnabled() ? imageObjectKey(id) : null;
   if (storageKey) await putObject(storageKey, bytes, mime);
   try {
     await pool.query(
-      `INSERT INTO images (id, mime, size, data, storage_key) VALUES ($1, $2, $3, $4, $5)`,
-      [id, mime, bytes.length, storageKey ? null : Buffer.from(bytes), storageKey],
+      `INSERT INTO images (id, mime, size, data, storage_key, owner_type, owner_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        mime,
+        bytes.length,
+        storageKey ? null : Buffer.from(bytes),
+        storageKey,
+        owner.type,
+        owner.id,
+      ],
     );
   } catch (err) {
-    if (storageKey) await deleteObject(storageKey);
+    if (storageKey) await deleteStoredMedia([storageKey]);
     throw err;
   }
   return { id, url: `/api/images/${id}`, mime, size: bytes.length };
@@ -20,9 +36,10 @@ export async function saveImage(bytes: Uint8Array, mime: string) {
 
 export async function readImage(id: string) {
   if (!isUuid(id)) return null;
-  const { rows } = await pool.query(`SELECT mime, data, storage_key FROM images WHERE id = $1`, [
-    id,
-  ]);
+  const { rows } = await pool.query(
+    `SELECT mime, data, storage_key, owner_type, owner_id FROM images WHERE id = $1`,
+    [id],
+  );
   const row = rows[0];
   if (!row) return null;
   const data = row.storage_key
@@ -31,19 +48,36 @@ export async function readImage(id: string) {
       ? new Uint8Array(row.data)
       : null;
   if (!data) return null;
-  return { mime: row.mime as string, data };
+  return {
+    mime: row.mime as string,
+    data,
+    ownerType: row.owner_type as string | null,
+    ownerId: row.owner_id as string | null,
+  };
 }
 
-export async function deleteImage(id: string) {
-  if (!isUuid(id)) return;
-  const { rows } = await pool.query(`DELETE FROM images WHERE id = $1 RETURNING storage_key`, [id]);
-  if (rows[0]?.storage_key) await deleteObject(rows[0].storage_key);
+/** Deletes an image only when it belongs to `owner`; returns whether a row was removed. */
+export async function deleteImage(id: string, owner: ImageOwner, deps: StorageDeps = {}) {
+  if (!isUuid(id)) return false;
+  const db = deps.db ?? pool;
+  const { rows } = await db.query(
+    `DELETE FROM images WHERE id = $1 AND owner_type = $2 AND owner_id = $3 RETURNING storage_key`,
+    [id, owner.type, owner.id],
+  );
+  if (rows.length === 0) return false;
+  await deleteStoredMedia([rows[0].storage_key], deps);
+  return true;
 }
 
-/** Deletes the stored image behind an `/api/images/<id>` URL; other URLs are ignored. */
-export async function deleteImageUrl(url: string | null | undefined) {
+/** Deletes the stored image behind an `/api/images/<id>` URL when owned by `owner`. */
+export async function deleteImageUrl(
+  url: string | null | undefined,
+  owner: ImageOwner,
+  deps: StorageDeps = {},
+) {
   const match = /^\/api\/images\/([0-9a-f-]{36})$/i.exec(url ?? '');
-  if (match) await deleteImage(match[1]);
+  if (!match) return false;
+  return deleteImage(match[1], owner, deps);
 }
 
 export async function readMediaBytes(row: { storage_key?: string | null; data?: unknown }) {
@@ -52,17 +86,57 @@ export async function readMediaBytes(row: { storage_key?: string | null; data?: 
   return null;
 }
 
-export async function deleteStoredMedia(keys: (string | null | undefined)[]) {
+/** Removes stored objects, persisting any failed deletion so it can be retried later. */
+export async function deleteStoredMedia(
+  keys: (string | null | undefined)[],
+  deps: StorageDeps = {},
+) {
+  const db = deps.db ?? pool;
+  const remove = deps.remove ?? deleteObject;
   const unique = [...new Set(keys.filter((key): key is string => !!key))];
-  await Promise.all(unique.map((key) => deleteObject(key)));
+  await Promise.all(
+    unique.map(async (key) => {
+      try {
+        await remove(key);
+      } catch (err) {
+        console.error(`Failed to delete object ${key}; will retry:`, err);
+        try {
+          await db.query(
+            `INSERT INTO object_deletions (storage_key, attempts, last_error)
+             VALUES ($1, 1, $2)
+             ON CONFLICT (storage_key) DO UPDATE
+               SET attempts = object_deletions.attempts + 1, last_error = EXCLUDED.last_error`,
+            [key, String(err).slice(0, 1000)],
+          );
+        } catch (queueErr) {
+          console.error(`Failed to queue object deletion for ${key}:`, queueErr);
+        }
+      }
+    }),
+  );
 }
 
-export async function deleteMediaKeysForMemory(memoryId: string) {
-  const { rows } = await pool.query(
-    `DELETE FROM media WHERE memory_id = $1 RETURNING storage_key`,
-    [memoryId],
+/** Retries failed storage deletions recorded by `deleteStoredMedia`. */
+export async function retryPendingObjectDeletions(options: StorageDeps & { limit?: number } = {}) {
+  if (!options.remove && !storageEnabled()) return;
+  const db = options.db ?? pool;
+  const remove = options.remove ?? deleteObject;
+  const { rows } = await db.query(
+    `SELECT storage_key FROM object_deletions ORDER BY created_at LIMIT $1`,
+    [options.limit ?? 100],
   );
-  await deleteStoredMedia(rows.map((r) => r.storage_key));
+  for (const row of rows) {
+    const key = row.storage_key as string;
+    try {
+      await remove(key);
+      await db.query(`DELETE FROM object_deletions WHERE storage_key = $1`, [key]);
+    } catch (err) {
+      await db.query(
+        `UPDATE object_deletions SET attempts = attempts + 1, last_error = $2 WHERE storage_key = $1`,
+        [key, String(err).slice(0, 1000)],
+      );
+    }
+  }
 }
 
 export async function treeMediaKeys(treeId: string) {

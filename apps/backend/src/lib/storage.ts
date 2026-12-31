@@ -11,10 +11,10 @@ type S3Config = {
 
 function readConfig(): S3Config | null {
   const endpoint = Bun.env.BELONG_S3_ENDPOINT?.trim();
-  const bucket = Bun.env.BELONG_S3_BUCKET?.trim() || 'belong';
+  const bucket = Bun.env.BELONG_S3_BUCKET?.trim();
   const accessKeyId = Bun.env.BELONG_S3_ACCESS_KEY_ID?.trim();
   const secretAccessKey = Bun.env.BELONG_S3_SECRET_ACCESS_KEY?.trim();
-  if (!endpoint || !accessKeyId || !secretAccessKey) return null;
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
   return {
     endpoint,
     bucket,
@@ -68,12 +68,12 @@ export async function getObject(key: string): Promise<Uint8Array | null> {
 
 export async function deleteObject(key: string) {
   const s3 = getClient();
-  if (!s3) return;
+  if (!s3) throw new Error('Object storage is not configured');
   try {
     await s3.delete(key);
   } catch (err) {
-    // Deleting a missing object still leaves the row gone; don't fail the request.
-    if (!isMissing(err)) console.error(`Failed to delete object ${key}:`, err);
+    // A missing object is already deleted; surface real failures so they can be retried.
+    if (!isMissing(err)) throw err;
   }
 }
 

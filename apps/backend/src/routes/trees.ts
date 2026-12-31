@@ -189,7 +189,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       headers: context.request.headers,
     });
     await deleteStoredMedia(mediaKeys);
-    await deleteImageUrl(rows[0]?.coverImage).catch(() => {});
+    await deleteImageUrl(rows[0]?.coverImage, { type: 'tree', id: treeId }).catch(() => {});
     return { success: true };
   })
   .get('/:id/layout', async (context) => {

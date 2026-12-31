@@ -39,6 +39,28 @@ export async function optimizeImage(
   }
 }
 
+/** Avatar/cover uploads accept raster images except SVG, matching the previous contract. */
+export function isUploadImageMime(type: string) {
+  const mime = type.split(';')[0].trim().toLowerCase();
+  return /^image\/[a-z0-9.+-]+$/.test(mime) && mime !== 'image/svg+xml';
+}
+
+export function normalizeImageMime(type: string) {
+  return type.split(';')[0].trim().toLowerCase();
+}
+
+/** Optimizes supported images and passes unsupported raster formats through unchanged. */
+export async function prepareUploadImage(
+  input: Uint8Array,
+  mime: string,
+  options: ImageOptions,
+): Promise<{ data: Uint8Array; mime: string }> {
+  const normalized = normalizeImageMime(mime);
+  if (!isUploadImageMime(normalized)) throw new Error('File must be an image');
+  const optimized = await optimizeImage(input, normalized, options);
+  return optimized ?? { data: input, mime: normalized };
+}
+
 export function webpName(name: string) {
   const base = name.replace(/\.[^./\\]+$/, '').trim();
   return `${base || 'image'}.webp`;

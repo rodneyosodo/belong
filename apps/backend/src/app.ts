@@ -11,7 +11,7 @@ import {
 } from './lib/combined';
 import { pool } from './lib/db';
 import { deleteImageUrl, readImage, saveImage } from './lib/files';
-import { optimizeImage } from './lib/images';
+import { isUploadImageMime, normalizeImageMime, prepareUploadImage } from './lib/images';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
 import { combinedRoutes } from './routes/combined';
@@ -65,18 +65,14 @@ const betterAuthView = async (context: Context) => {
   return 'Method Not Allowed';
 };
 
-const UPLOAD_IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|avif)$/;
-
 /** Reads an avatar/cover upload, resizes it and converts it to WebP for the web. */
 async function processedImage(body: unknown, maxDimension: number, quality: number) {
   const file = (body as { file?: unknown } | undefined)?.file;
   if (!(file instanceof File)) throw new HttpError(400, 'No file provided');
-  const mime = file.type.split(';')[0];
-  if (!UPLOAD_IMAGE_TYPES.test(mime)) throw new HttpError(400, 'File must be an image');
+  if (!isUploadImageMime(file.type)) throw new HttpError(400, 'File must be an image');
   if (file.size > 5 * 1024 * 1024) throw new HttpError(400, 'File must be under 5MB');
   const original = new Uint8Array(await file.arrayBuffer());
-  const optimized = await optimizeImage(original, mime, { maxDimension, quality });
-  return optimized ?? { data: original, mime };
+  return prepareUploadImage(original, normalizeImageMime(file.type), { maxDimension, quality });
 }
 
 const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
@@ -131,18 +127,19 @@ const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
   .post('/api/upload/avatar', async (context) => {
     const user = await requireUser(context);
     const image = await processedImage(context.body, 512, 82);
-    const saved = await saveImage(image.data, image.mime);
+    const owner = { type: 'user' as const, id: user.id };
+    const saved = await saveImage(image.data, image.mime, owner);
     try {
       await auth.api.updateUser({
         body: { image: saved.url },
         headers: context.request.headers,
       });
     } catch (err) {
-      await deleteImageUrl(saved.url).catch(() => {});
+      await deleteImageUrl(saved.url, owner).catch(() => {});
       throw err;
     }
     invalidateSessionCache();
-    await deleteImageUrl(user.image).catch(() => {});
+    await deleteImageUrl(user.image, owner).catch(() => {});
     return { success: true, image: saved.url };
   })
   .post('/api/upload/cover', async (context) => {
@@ -152,22 +149,29 @@ const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
     const { rows } = await pool.query(`SELECT "coverImage" FROM organization WHERE id = $1`, [
       treeId,
     ]);
-    const saved = await saveImage(image.data, image.mime);
+    const owner = { type: 'tree' as const, id: treeId };
+    const saved = await saveImage(image.data, image.mime, owner);
     try {
       await auth.api.updateOrganization({
         body: { organizationId: treeId, data: { coverImage: saved.url } },
         headers: context.request.headers,
       });
     } catch (err) {
-      await deleteImageUrl(saved.url).catch(() => {});
+      await deleteImageUrl(saved.url, owner).catch(() => {});
       throw err;
     }
-    await deleteImageUrl(rows[0]?.coverImage).catch(() => {});
+    await deleteImageUrl(rows[0]?.coverImage, owner).catch(() => {});
     return { success: true, cover_image: saved.url, image: saved.url };
   })
   .get('/api/images/:imageId', async (context) => {
     const image = await readImage(context.params.imageId);
     if (!image) throw new HttpError(404, 'Not found');
+    // Tree covers follow the tree's read policy; avatars are visible to signed-in users.
+    if (image.ownerType === 'tree' && image.ownerId) {
+      await requireTree(context, image.ownerId, 'read');
+    } else {
+      await requireUser(context);
+    }
     context.set.headers['content-type'] = image.mime;
     context.set.headers['content-length'] = String(image.data.length);
     context.set.headers['x-content-type-options'] = 'nosniff';
