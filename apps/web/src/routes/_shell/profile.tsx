@@ -40,6 +40,7 @@ import { toast } from 'sonner';
 
 import { ApiKeysCard } from '@/components/api-keys';
 import { McpConnectCard } from '@/components/mcp-connect';
+import { mediaUrl } from '@/lib/api';
 import { authClient, useSession } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 
@@ -232,7 +233,7 @@ function ProfileForm() {
         <div className="flex items-center gap-4">
           <div className="relative">
             <Avatar className="size-16">
-              <AvatarImage src={user.image ?? undefined} alt={user.name} />
+              <AvatarImage src={mediaUrl(user.image ?? '') || undefined} alt={user.name} />
               <AvatarFallback className="text-xl">
                 {user.name.charAt(0).toUpperCase()}
               </AvatarFallback>

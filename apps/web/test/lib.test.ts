@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { Person, Relationship } from '../src/lib/api';
+import { mediaUrl, type Person, Relationship } from '../src/lib/api';
 import { buildBook, DEFAULT_BOOK_OPTIONS } from '../src/lib/book';
 import { ageOf, dateKey, formatDate, lifespan, normalizeDate } from '../src/lib/dates';
 import { findDuplicates, pairKey } from '../src/lib/duplicates';
@@ -704,9 +704,7 @@ describe('gedcom', () => {
       aliases: 'Annie Smith',
       house: 'Red House',
     });
-    expect(persons[0].sources).toEqual([
-      { title: 'Parish register', url: '', note: 'page 4' },
-    ]);
+    expect(persons[0].sources).toEqual([{ title: 'Parish register', url: '', note: 'page 4' }]);
   });
 
   test.each(['5.5.1', '7.0'] as const)(
@@ -896,9 +894,7 @@ describe('book', () => {
     expect(first.details).toContainEqual({ label: 'House', value: 'Red House' });
     expect(first.stories.map((s) => s.title)).toEqual(['Earlier', 'Later']);
     expect(first.sources).toHaveLength(1);
-    expect(book.places[0].residents).toEqual([
-      { name: 'Ada Lovelace', from: '1815', to: '1852' },
-    ]);
+    expect(book.places[0].residents).toEqual([{ name: 'Ada Lovelace', from: '1815', to: '1852' }]);
     expect(book.counts).toEqual({ people: 2, stories: 2, sources: 1, places: 1 });
   });
 
@@ -997,5 +993,14 @@ describe('print', () => {
     expect(long).toContain('font-size="18"');
     expect(long).toContain('…');
     expect(draw({ hidden: new Set(['b']) })).not.toContain('#C4748A');
+  });
+});
+
+describe('media URLs', () => {
+  test('prefixes API paths but leaves absolute and protocol-relative URLs alone', () => {
+    expect(mediaUrl('/api/media/abc')).toBe('http://localhost:5090/api/media/abc');
+    expect(mediaUrl('https://example.com/a.jpg')).toBe('https://example.com/a.jpg');
+    expect(mediaUrl('//images.example.com/a.jpg')).toBe('//images.example.com/a.jpg');
+    expect(mediaUrl('data:image/png;base64,abc')).toBe('data:image/png;base64,abc');
   });
 });

@@ -5,6 +5,8 @@ networks:
 
 volumes:
   belong-backend-postgres-volume:
+  belong-backend-hs5-data:
+  belong-backend-hs5-metadata:
 
 services:
   belong-backend-db:
@@ -21,3 +23,19 @@ services:
       POSTGRES_USER: belong
       POSTGRES_PASSWORD: belong
       POSTGRES_DB: belong
+
+  belong-backend-hs5:
+    image: docker.io/uroni/hs5:latest
+    container_name: belong-backend-hs5
+    restart: on-failure
+    networks:
+      - belong-backend-dev-network
+    volumes:
+      - belong-backend-hs5-data:/data
+      - belong-backend-hs5-metadata:/metadata
+    ports:
+      - 127.0.0.1:8085:80
+    environment:
+      HS5_INIT_ROOT_ACCESS_KEY: belong
+      HS5_INIT_ROOT_PASSWORD: belong-secret
+      HS5_INIT_CREATE_BUCKET: belong

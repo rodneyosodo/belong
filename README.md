@@ -27,27 +27,14 @@ A self-hosted family tree application. Build, visualize, and share your family t
 
 ## MCP server
 
-Belong exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so an agent can do
-everything the UI can do: create and manage trees, people, relationships, memories, places, media,
-custom fields, sources, family chat, members and invitations, plus GEDCOM import/export and full
-backups with photos.
+Belong exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so an agent can do everything the UI can do: create and manage trees, people, relationships, memories, places, media, custom fields, sources, family chat, members and invitations, plus GEDCOM import/export and full backups with photos.
 
-- **Endpoint:** `http://localhost:5091/mcp` (the web port proxies `/mcp` to the backend; POSTing
-  JSON-RPC to the site root `http://localhost:5091/` works too). It is also reachable directly at
-  `http://localhost:5090/mcp`.
+- **Endpoint:** `http://localhost:5091/mcp` (the web port proxies `/mcp` to the backend; POSTing JSON-RPC to the site root `http://localhost:5091/` works too). It is also reachable directly at `http://localhost:5090/mcp`.
 - **Transport:** stateless Streamable HTTP (JSON-RPC 2.0 over `POST`). No session id is required.
-- **Authentication:** use a Better Auth **API key** (`belong_…`). Sign in once with
-  `auth_sign_in`, `auth_sign_up` or `auth_guest`, call `api_key_create` to get a long-lived,
-  revocable key, then send it on later requests as `Authorization: Bearer belong_...` or
-  `x-api-key: belong_...`. Keys are stored hashed, expire after 90 days by default and can be
-  managed with `api_key_list`, `api_key_update` and `api_key_delete`, or from **Profile → API
-  keys** in the web UI. Session bearer tokens are still accepted for short-lived use. Without a
-  token you can still read public trees. Tools forward the same permissions as the UI.
-- **Discovery:** send `initialize` followed by `tools/list` to see all 90 tools and their JSON
-  schemas. Tool failures come back as `isError: true` results with a readable message.
+- **Authentication:** use a Better Auth **API key** (`belong_…`). Sign in once with `auth_sign_in`, `auth_sign_up` or `auth_guest`, call `api_key_create` to get a long-lived, revocable key, then send it on later requests as `Authorization: Bearer belong_...` or `x-api-key: belong_...`. Keys are stored hashed, expire after 90 days by default and can be managed with `api_key_list`, `api_key_update` and `api_key_delete`, or from **Profile → API keys** in the web UI. Session bearer tokens are still accepted for short-lived use. Without a token you can still read public trees. Tools forward the same permissions as the UI.
+- **Discovery:** send `initialize` followed by `tools/list` to see all 90 tools and their JSON schemas. Tool failures come back as `isError: true` results with a readable message.
 
-In the app, open **Profile → API keys** to create a key and copy ready-made setup
-configs for OpenCode, Claude Code, Claude Desktop, Cursor and VS Code.
+In the app, open **Profile → API keys** to create a key and copy ready-made setup configs for OpenCode, Claude Code, Claude Desktop, Cursor and VS Code.
 
 Quick example:
 
@@ -69,8 +56,25 @@ curl -s http://localhost:5091/mcp \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tree_export_gedcom","arguments":{"tree_id":"<tree-id>","version":"7.0"}}}'
 ```
 
-To migrate a tree between servers, use `tree_export_backup` / `tree_restore_backup` (keeps photos
-and layout) or `tree_export_gedcom` / `tree_import_gedcom` (GEDCOM 5.5.1 or 7.0).
+To migrate a tree between servers, use `tree_export_backup` / `tree_restore_backup` (keeps photos and layout) or `tree_export_gedcom` / `tree_import_gedcom` (GEDCOM 5.5.1 or 7.0).
+
+## Storage and images
+
+Belong stores media files and processed avatar/cover images in S3-compatible object storage when it is configured. Docker Compose includes [HS5](https://github.com/uroni/hs5), a self-hosted S3-compatible store, for this purpose. Set these variables to point at HS5, MinIO, AWS S3 or any other S3-compatible service:
+
+```bash
+BELONG_S3_ENDPOINT=http://hs5:80
+BELONG_S3_BUCKET=belong
+BELONG_S3_ACCESS_KEY_ID=belong
+BELONG_S3_SECRET_ACCESS_KEY=change-me
+BELONG_S3_REGION=us-east-1
+# Optional for AWS S3 virtual-hosted-style buckets:
+# BELONG_S3_VIRTUAL_HOSTED_STYLE=true
+```
+
+Without those variables, media and images keep working in Postgres as before. Existing files in Postgres remain readable after enabling S3; new uploads go to the bucket.
+
+Uploaded photos are resized and compressed to WebP on the server with Bun's built-in image pipeline: story/photo files are capped at 2048px, cover images at 1600px and avatars at 512px. Animated GIFs and formats the server cannot decode are left as uploaded. This keeps photos and thumbnails light for the web and applies to uploads from the UI, REST API and MCP tools alike.
 
 ## Quick Start (Docker)
 
@@ -118,7 +122,7 @@ docker compose -f docker-compose.yml --env-file .env up -d
 
 ### Prerequisites
 
-- [Bun](https://bun.sh/) >= 1.3
+- [Bun](https://bun.sh/) >= 1.4
 - [Docker](https://www.docker.com/) (for PostgreSQL)
 
 ### 1. Start the database

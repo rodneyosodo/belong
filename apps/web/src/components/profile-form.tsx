@@ -37,6 +37,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { AppSidebar } from '@/components/app-sidebar';
+import { mediaUrl } from '@/lib/api';
 import { authClient, useSession } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 
@@ -208,7 +209,7 @@ export function ProfileForm() {
           <div className="flex items-center gap-4">
             <div className="relative">
               <Avatar className="size-16">
-                <AvatarImage src={user.image ?? undefined} alt={user.name} />
+                <AvatarImage src={mediaUrl(user.image ?? '') || undefined} alt={user.name} />
                 <AvatarFallback className="text-xl">
                   {user.name.charAt(0).toUpperCase()}
                 </AvatarFallback>

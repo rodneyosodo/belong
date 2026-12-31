@@ -3,6 +3,9 @@ import { Elysia } from 'elysia';
 import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
 import { aggregateCombined, isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
+import { deleteStoredMedia, readMediaBytes } from '../lib/files';
+import { optimizeImage, webpName } from '../lib/images';
+import { mediaObjectKey, putObject, storageEnabled } from '../lib/storage';
 
 const MEMORY_QUERY = `
   SELECT m.id, m.organization_id AS tree_id, m.type, m.title, m.date, m.body, m.pinned, m.created_at, m.updated_at,
@@ -23,6 +26,9 @@ const PLACE_QUERY = `
 const MEDIA_TYPES =
   /^(image\/(jpeg|png|webp|gif|avif)|application\/pdf|text\/plain|audio\/[\w.+-]+|video\/(mp4|webm|quicktime))$/;
 const MAX_MEDIA = 10 * 1024 * 1024;
+// Photos are resized and re-encoded as WebP so pages and stories stay light.
+const MEDIA_IMAGE_MAX = 2048;
+const MEDIA_IMAGE_QUALITY = 80;
 
 type Db = Pick<typeof pool, 'query'>;
 
@@ -131,7 +137,15 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
     const { id: treeId, memoryId } = context.params;
     await requireTree(context, treeId, 'write');
     await requireRow('memories', treeId, memoryId);
-    await pool.query(`DELETE FROM memories WHERE id = $1`, [memoryId]);
+    const mediaKeys = await transaction(async (db) => {
+      const { rows } = await db.query(
+        `DELETE FROM media WHERE memory_id = $1 RETURNING storage_key`,
+        [memoryId],
+      );
+      await db.query(`DELETE FROM memories WHERE id = $1`, [memoryId]);
+      return rows.map((row) => row.storage_key as string | null);
+    });
+    await deleteStoredMedia(mediaKeys);
     return { success: true };
   })
   .get('/places', async (context) => {
@@ -223,26 +237,55 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
     if (file.size > MAX_MEDIA) throw new HttpError(400, 'File must be under 10MB');
     if (body.person_id) await requirePeople(treeId, [body.person_id]);
     if (body.memory_id) await requireRow('memories', treeId, body.memory_id);
-    const { rows } = await pool.query(
-      `INSERT INTO media (organization_id, person_id, memory_id, name, mime, size, data, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${MEDIA_COLUMNS}`,
-      [
-        treeId,
-        body.person_id || null,
-        body.memory_id || null,
-        str(file.name, 300),
-        mime,
-        file.size,
-        Buffer.from(await file.arrayBuffer()),
-        user!.id,
-      ],
-    );
-    return rows[0];
+
+    let bytes: Uint8Array = new Uint8Array(await file.arrayBuffer());
+    let finalMime = mime;
+    let name = str(file.name, 300);
+    const optimized = await optimizeImage(bytes, mime, {
+      maxDimension: MEDIA_IMAGE_MAX,
+      quality: MEDIA_IMAGE_QUALITY,
+    });
+    if (optimized) {
+      bytes = optimized.data;
+      finalMime = optimized.mime;
+      name = webpName(name);
+    }
+
+    // Store bytes in S3-compatible storage when configured; otherwise keep them in Postgres.
+    const id = crypto.randomUUID();
+    const storageKey = storageEnabled() ? mediaObjectKey(treeId, id) : null;
+    if (storageKey) await putObject(storageKey, bytes, finalMime);
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO media (id, organization_id, person_id, memory_id, name, mime, size, data, storage_key, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${MEDIA_COLUMNS}`,
+        [
+          id,
+          treeId,
+          body.person_id || null,
+          body.memory_id || null,
+          name,
+          finalMime,
+          bytes.length,
+          storageKey ? null : Buffer.from(bytes),
+          storageKey,
+          user!.id,
+        ],
+      );
+      return rows[0];
+    } catch (err) {
+      if (storageKey) await deleteStoredMedia([storageKey]);
+      throw err;
+    }
   })
   .delete('/media/:mediaId', async (context) => {
     const { id: treeId, mediaId } = context.params;
     await requireTree(context, treeId, 'write');
     await requireRow('media', treeId, mediaId);
-    await pool.query(`DELETE FROM media WHERE id = $1`, [mediaId]);
+    const { rows } = await pool.query(`DELETE FROM media WHERE id = $1 RETURNING storage_key`, [
+      mediaId,
+    ]);
+    await deleteStoredMedia([rows[0]?.storage_key]);
     return { success: true };
   });
 
@@ -250,15 +293,18 @@ export const mediaRoutes = new Elysia().get('/api/media/:mediaId', async (contex
   const { mediaId } = context.params;
   if (!isUuid(mediaId)) throw new HttpError(404, 'Not found');
   const { rows } = await pool.query(
-    `SELECT organization_id, name, mime, data FROM media WHERE id = $1`,
+    `SELECT organization_id, name, mime, data, storage_key FROM media WHERE id = $1`,
     [mediaId],
   );
   if (rows.length === 0) throw new HttpError(404, 'Not found');
   await requireTree(context, rows[0].organization_id, 'read');
+  const bytes = await readMediaBytes(rows[0]);
+  if (!bytes) throw new HttpError(404, 'Not found');
   context.set.headers['content-type'] = rows[0].mime;
   context.set.headers['content-disposition'] =
     `inline; filename*=UTF-8''${encodeURIComponent(rows[0].name)}`;
+  context.set.headers['content-length'] = String(bytes.length);
   context.set.headers['x-content-type-options'] = 'nosniff';
   context.set.headers['cache-control'] = 'private, max-age=86400';
-  return new Uint8Array(rows[0].data);
+  return bytes;
 });

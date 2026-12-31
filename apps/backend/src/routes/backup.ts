@@ -4,6 +4,8 @@ import { HttpError, isUuid, requireTree, requireUser, str } from '../lib/access'
 import { auth } from '../lib/auth';
 import { isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
+import { deleteStoredMedia } from '../lib/files';
+import { getObject, mediaObjectKey, putObject, storageEnabled } from '../lib/storage';
 import { createTree } from './trees';
 
 const FORMAT = 'belong-backup';
@@ -70,7 +72,7 @@ const TABLES: { name: string; where: string; columns: string; refs: string[] }[]
     where: `organization_id = $1 AND (person_id IS NULL
       OR person_id IN (SELECT id FROM persons WHERE organization_id = $1 AND deleted_at IS NULL))`,
     columns:
-      'id uuid, person_id uuid, memory_id uuid, name text, mime text, size integer, data text',
+      'id uuid, person_id uuid, memory_id uuid, name text, mime text, size integer, data text, storage_key text',
     refs: ['person_id', 'memory_id'],
   },
   {
@@ -96,13 +98,24 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
     ]);
     const backup: Record<string, unknown> = { format: FORMAT, version: 1, tree: rows[0] };
     for (const t of TABLES) {
-      const columns = names(t.columns).map((c) =>
-        c === 'data' ? `encode(data, 'base64') AS data` : c,
-      );
+      const columns = names(t.columns)
+        .filter((c) => c !== 'storage_key')
+        .map((c) => (c === 'data' ? `encode(data, 'base64') AS data` : c));
+      const select = t.name === 'media' ? [...columns, 'storage_key'] : columns;
       const result = await pool.query(
-        `SELECT ${columns.join(', ')} FROM ${t.name} WHERE ${t.where}`,
+        `SELECT ${select.join(', ')} FROM ${t.name} WHERE ${t.where}`,
         [treeId],
       );
+      if (t.name === 'media') {
+        for (const row of result.rows) {
+          if (row.storage_key) {
+            const bytes = await getObject(row.storage_key);
+            if (!bytes) throw new HttpError(500, `Media file ${row.id} is missing from storage`);
+            row.data = Buffer.from(bytes).toString('base64');
+          }
+          delete row.storage_key;
+        }
+      }
       backup[t.name] = result.rows;
     }
     return backup;
@@ -142,17 +155,34 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
           ),
         );
       }
+      if (table.name === 'media') next.storage_key = null;
       return next;
     };
     const rowsByTable = tables.map((t) => t.rows.map((row) => remap(t, row)));
 
     const name = str(backup.tree?.name, 200) || 'Restored tree';
     const org = await createTree(context.request.headers, name, str(backup.tree?.description));
+    const uploadedKeys: string[] = [];
     try {
+      if (storageEnabled()) {
+        const mediaIndex = tables.findIndex((t) => t.name === 'media');
+        for (const row of rowsByTable[mediaIndex] ?? []) {
+          if (typeof row.data === 'string' && row.data.length > 0) {
+            const bytes = new Uint8Array(Buffer.from(row.data, 'base64'));
+            const key = mediaObjectKey(org.id, row.id);
+            await putObject(key, bytes, row.mime);
+            uploadedKeys.push(key);
+            row.storage_key = key;
+            row.data = null;
+          }
+        }
+      }
       await transaction(async (db) => {
         for (const [i, t] of tables.entries()) {
           const columns = names(t.columns);
-          const select = columns.map((c) => (c === 'data' ? `decode(data, 'base64')` : c));
+          const select = columns.map((c) =>
+            c === 'data' ? `CASE WHEN data IS NULL THEN NULL ELSE decode(data, 'base64') END` : c,
+          );
           await db.query(
             `INSERT INTO ${t.name} (${hasTree(t.name) ? 'organization_id, ' : ''}${columns.join(', ')})
              SELECT ${hasTree(t.name) ? '$2, ' : ''}${select.join(', ')} FROM jsonb_to_recordset($1::jsonb) AS t(${t.columns})`,
@@ -163,10 +193,13 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
         }
       });
     } catch (err) {
-      await auth.api.deleteOrganization({
-        body: { organizationId: org.id },
-        headers: context.request.headers,
-      });
+      await deleteStoredMedia(uploadedKeys);
+      await auth.api
+        .deleteOrganization({
+          body: { organizationId: org.id },
+          headers: context.request.headers,
+        })
+        .catch(() => {});
       if (err instanceof HttpError) throw err;
       throw new HttpError(400, 'Backup is damaged');
     }

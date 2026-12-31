@@ -28,7 +28,7 @@ import { toast } from 'sonner';
 import { CustomFieldsPanel } from '@/components/custom-fields';
 import { MembersPanel } from '@/components/members-panel';
 import { CombinedSourcesPanel } from '@/components/tree/combined-sources';
-import { treeApi, uploadCoverImage, type Tree } from '@/lib/api';
+import { mediaUrl, treeApi, uploadCoverImage, type Tree } from '@/lib/api';
 
 type SettingsTab = 'general' | 'fields' | 'members' | 'sources' | 'danger';
 
@@ -245,7 +245,7 @@ function TreeSettingsPage() {
                       <div
                         className="size-16 rounded-lg border bg-cover bg-center"
                         style={{
-                          backgroundImage: `url("${tree.cover_image}")`,
+                          backgroundImage: `url("${mediaUrl(tree.cover_image)}")`,
                         }}
                       />
                     ) : (
