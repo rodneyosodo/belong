@@ -15,14 +15,14 @@ import { initialsOf, isPet, nameOf } from '@/lib/family';
 import { accentOf, FIGURE } from '@/lib/scene';
 
 export const inputClass =
-  'h-9 pointer-coarse:h-11 w-full rounded-lg border border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] outline-none placeholder:text-[#8C8782] focus-visible:border-[#2F5D4A] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/25 disabled:bg-transparent disabled:opacity-80';
+  'h-9 pointer-coarse:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 disabled:bg-transparent disabled:opacity-80';
 
 /** The clans already on the tree, offered while typing one. Rendered once by the tree page. */
 export const CLANS_LIST = 'clans';
 
 /** A toolbar floating over the canvas. */
 export const BAR =
-  'flex max-w-[calc(100vw-1.5rem)] items-center rounded-2xl border border-[#E3DED0] bg-white/95 p-1 shadow-[0_1px_2px_rgba(45,41,38,.06),0_6px_20px_rgba(45,41,38,.08)]';
+  'flex max-w-[calc(100vw-1.5rem)] items-center rounded-2xl border border-line-3 bg-surface/95 p-1 shadow-[0_1px_2px_rgba(45,41,38,.06),0_6px_20px_rgba(45,41,38,.08)]';
 
 /** Room the details take on the right of the canvas. */
 export const PANEL_WIDTH = 372;
@@ -30,10 +30,10 @@ export const PANEL_WIDTH = 372;
 /** Details and chat float over the canvas, and stand beside every other view. */
 export const panelClass = (floating: boolean) =>
   cn(
-    'bg-[#FDFCF9] md:w-[360px] md:shrink-0',
+    'bg-paper-4 md:w-[360px] md:shrink-0',
     floating
-      ? 'md:absolute md:inset-x-auto md:top-[72px] md:right-3 md:bottom-3 md:h-auto md:rounded-2xl md:border md:border-[#E3DED0] md:shadow-[0_8px_32px_rgba(45,41,38,.12)]'
-      : 'md:static md:h-auto md:rounded-none md:border-t-0 md:border-l md:border-[#E3DED0] md:shadow-none',
+      ? 'md:absolute md:inset-x-auto md:top-[72px] md:right-3 md:bottom-3 md:h-auto md:rounded-2xl md:border md:border-line-3 md:shadow-[0_8px_32px_rgba(45,41,38,.12)]'
+      : 'md:static md:h-auto md:rounded-none md:border-t-0 md:border-l md:border-line-3 md:shadow-none',
   );
 
 export function PrimaryButton({ className, ...props }: React.ComponentProps<'button'>) {
@@ -41,7 +41,7 @@ export function PrimaryButton({ className, ...props }: React.ComponentProps<'but
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-2 rounded-lg bg-[#2F5D4A] px-4 text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none disabled:opacity-50',
+        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-on-solid hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:opacity-50',
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function SoftButton({ className, ...props }: React.ComponentProps<'button
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-1.5 rounded-lg border border-[#DAD6C9] bg-white px-3 text-sm font-medium text-[#2D2926] hover:bg-[#F5F2E9] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none disabled:opacity-45',
+        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink hover:bg-paper-2 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:opacity-45',
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center rounded-lg text-[#5E5954] hover:bg-[#ECEAE1] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-[#2F5D4A] aria-pressed:text-white',
+        'inline-flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-brand aria-pressed:text-white',
         className,
       )}
       {...props}
@@ -93,11 +93,11 @@ export function Field({
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-[#5E5954]">
+      <label htmlFor={id} className="text-ink-2 text-xs font-medium">
         {label}
       </label>
       {children(id)}
-      {hint && <p className="text-xs text-[#8C8782]">{hint}</p>}
+      {hint && <p className="text-ink-3 text-xs">{hint}</p>}
     </div>
   );
 }
@@ -116,7 +116,7 @@ export function Segments<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-[#ECEAE1] p-1">
+    <div role="radiogroup" aria-label={label} className="bg-surface-3 flex rounded-lg p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -125,7 +125,7 @@ export function Segments<T extends string>({
           aria-checked={value === o.value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className="flex-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-[#5E5954] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none aria-checked:bg-white aria-checked:text-[#2D2926] aria-checked:shadow-sm pointer-coarse:py-2.5"
+          className="text-ink-2 focus-visible:ring-brand/50 aria-checked:bg-surface aria-checked:text-ink flex-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none aria-checked:shadow-sm pointer-coarse:py-2.5"
         >
           {o.label}
         </button>
@@ -212,7 +212,7 @@ export function DateInput({
         className={`${inputClass} max-sm:px-2`}
       />
       {draft && (
-        <p className={cn('mt-1 text-xs', unclear ? 'text-[#A65F46]' : 'text-[#8C8782]')}>
+        <p className={cn('mt-1 text-xs', unclear ? 'text-clay' : 'text-ink-3')}>
           {unclear ? `Kept as written. For sorting, use ${DATE_HINT}` : formatDate(draft)}
         </p>
       )}
@@ -222,7 +222,7 @@ export function DateInput({
 
 /** A pale, opaque shade of a color. */
 export const tint = (color: string, percent: number) =>
-  `color-mix(in srgb, ${color} ${percent}%, white)`;
+  `color-mix(in srgb, ${color} ${percent}%, var(--surface))`;
 
 /** A photo, or initials. With a color, a plain figure in it takes the place of the initials. */
 export function Portrait({
@@ -255,7 +255,7 @@ export function Portrait({
       )}
       style={
         color
-          ? { background: tint(color, 12), color, borderColor: '#E3DED0' }
+          ? { background: tint(color, 12), color, borderColor: 'var(--line-3)' }
           : { background: `${accent}22`, color: accent, borderColor: `${accent}88` }
       }
     >
@@ -291,9 +291,9 @@ export function PersonChip({
     </>
   );
   const className =
-    'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-[#DAD6C9] bg-white py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-[#2D2926] pointer-coarse:py-1.5 pointer-coarse:pl-1.5';
+    'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-ink pointer-coarse:py-1.5 pointer-coarse:pl-1.5';
   return onClick ? (
-    <button type="button" onClick={onClick} className={cn(className, 'hover:bg-[#F5F2E9]')}>
+    <button type="button" onClick={onClick} className={cn(className, 'hover:bg-paper-2')}>
       {content}
     </button>
   ) : (
@@ -331,7 +331,7 @@ export function PeoplePicker({
                 type="button"
                 aria-label={`Remove ${nameOf(p)}`}
                 onClick={() => onChange(value.filter((id) => id !== p.id))}
-                className="-mr-1 px-1 text-[#8C8782] hover:text-red-600"
+                className="text-ink-3 -mr-1 px-1 hover:text-red-600"
               >
                 ×
               </button>
@@ -383,7 +383,7 @@ export function Modal({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         className={cn(
-          'max-h-[90svh] gap-4 overflow-y-auto rounded-2xl border-[#DAD6C9] bg-[#FBFAF5] p-5 text-[#2D2926] sm:max-w-md',
+          'max-h-[90svh] gap-4 overflow-y-auto rounded-2xl border-line bg-paper-3 p-5 text-ink sm:max-w-md',
           className,
         )}
       >
@@ -393,11 +393,11 @@ export function Modal({
         <DialogHeader className="p-0 pr-8">
           <DialogTitle
             style={{ fontFamily: "'Playfair Display Variable'" }}
-            className="text-xl font-semibold text-[#2D2926]"
+            className="text-ink text-xl font-semibold"
           >
             {title}
           </DialogTitle>
-          <DialogDescription className={description ? 'text-sm text-[#5E5954]' : 'sr-only'}>
+          <DialogDescription className={description ? 'text-ink-2 text-sm' : 'sr-only'}>
             {description ?? title}
           </DialogDescription>
         </DialogHeader>
@@ -418,9 +418,9 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <Icon className="size-8 text-[#B9AF8F]" />
-      <p className="font-medium text-[#2D2926]">{title}</p>
-      <div className="max-w-sm text-sm text-[#5E5954]">{children}</div>
+      <Icon className="text-ink-5 size-8" />
+      <p className="text-ink font-medium">{title}</p>
+      <div className="text-ink-2 max-w-sm text-sm">{children}</div>
     </div>
   );
 }

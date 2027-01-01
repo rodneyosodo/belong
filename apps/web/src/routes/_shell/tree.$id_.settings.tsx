@@ -197,12 +197,12 @@ function TreeSettingsPage() {
         </div>
       </header>
       <div className="flex flex-1 flex-col gap-6 p-6">
-        <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-[#2D2926]">
+        <h1 className="text-ink font-['Playfair_Display_Variable'] text-2xl font-semibold">
           Tree Settings
         </h1>
 
         <Tabs defaultValue={tab} className="w-full">
-          <TabsList>
+          <TabsList className="!h-auto max-w-full flex-wrap justify-start gap-1 [&>[data-slot=tabs-trigger]]:h-auto [&>[data-slot=tabs-trigger]]:flex-none">
             <TabsTrigger value="general">General</TabsTrigger>
             {tree.user_role && tree.user_role !== 'public' && (
               <TabsTrigger value="history">History &amp; activity</TabsTrigger>
@@ -257,8 +257,8 @@ function TreeSettingsPage() {
                         }}
                       />
                     ) : (
-                      <div className="flex size-16 items-center justify-center rounded-lg border bg-[#E8E4D8]">
-                        <UploadIcon className="size-5 text-[#8C8782]" />
+                      <div className="bg-surface-4 flex size-16 items-center justify-center rounded-lg border">
+                        <UploadIcon className="text-ink-3 size-5" />
                       </div>
                     )}
                     <Button
@@ -291,9 +291,9 @@ function TreeSettingsPage() {
                     checked={isPublic}
                     onChange={(e) => setIsPublic(e.target.checked)}
                     disabled={!isOwner}
-                    className="size-4 rounded border-[#DAD6C9]"
+                    className="border-line size-4 rounded"
                   />
-                  <span className="text-sm text-[#8C8782]">
+                  <span className="text-ink-3 text-sm">
                     {isCombined
                       ? 'Allow anyone with the link to view this tree (every source tree must be public too)'
                       : 'Allow anyone with the link to view this tree'}

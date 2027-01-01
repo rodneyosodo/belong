@@ -164,7 +164,7 @@ export function ProfileForm() {
         <AppSidebar />
         <SidebarInset>
           <div className="flex flex-1 items-center justify-center p-8">
-            <Loader2 className="size-8 animate-spin text-[#2F5D4A]" />
+            <Loader2 className="text-brand-ink size-8 animate-spin" />
           </div>
         </SidebarInset>
       </SidebarProvider>
@@ -221,10 +221,10 @@ export function ProfileForm() {
               )}
             </div>
             <div>
-              <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold text-[#2D2926]">
+              <h1 className="text-ink font-['Playfair_Display_Variable'] text-2xl font-semibold">
                 {user.name}
               </h1>
-              <p className="text-sm text-[#5E5954]">{user.email}</p>
+              <p className="text-ink-2 text-sm">{user.email}</p>
             </div>
           </div>
 

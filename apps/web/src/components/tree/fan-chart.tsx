@@ -1,3 +1,4 @@
+import { useTheme } from '@workspace/ui/components/theme-provider';
 import { DownloadIcon, FanIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -32,6 +33,31 @@ export function FanChart({
   onPerson: (id: string) => void;
 }) {
   const { family, people } = useTree();
+  const { theme } = useTheme();
+  const dark =
+    theme === 'dark' ||
+    (theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const palette = dark
+    ? {
+        empty: '#322f2a',
+        stroke: '#141310',
+        ink: '#f5f2e9',
+        ink2: '#c9c3b8',
+        center: '#23211d',
+        arc: 0.26,
+        emptyOpacity: 0.65,
+      }
+    : {
+        empty: '#eceae1',
+        stroke: '#fff',
+        ink: '#2d2926',
+        ink2: '#5e5954',
+        center: '#fff',
+        arc: 0.16,
+        emptyOpacity: 0.35,
+      };
   const svg = useRef<SVGSVGElement>(null);
   // Default to someone at the bottom of the longest line, whose fan is the fullest.
   const [picked, setPicked] = useState(
@@ -83,7 +109,7 @@ export function FanChart({
             ))}
           </select>
         </div>
-        <label className="flex items-center gap-2 text-sm text-[#5E5954]">
+        <label className="text-ink-2 flex items-center gap-2 text-sm">
           Generations
           <input
             type="range"
@@ -91,7 +117,7 @@ export function FanChart({
             max={6}
             value={rings}
             onChange={(e) => setRings(+e.target.value)}
-            className="accent-[#2F5D4A]"
+            className="accent-brand"
           />
           {rings}
         </label>
@@ -154,9 +180,9 @@ export function FanChart({
                   <title>{p ? `${name} ${years}` : 'Not known'}</title>
                   <path
                     d={`M ${point(inner, a)} L ${point(outer, a)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, a + step)} L ${point(inner, a + step)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, a)} Z`}
-                    fill={p ? accentOf(p.gender) : '#ECEAE1'}
-                    fillOpacity={p ? 0.16 + 0.04 * (g % 2) : 0.35}
-                    stroke="#fff"
+                    fill={p ? accentOf(p.gender) : palette.empty}
+                    fillOpacity={p ? palette.arc + 0.04 * (g % 2) : palette.emptyOpacity}
+                    stroke={palette.stroke}
                     strokeWidth={2}
                   />
                   {p && (
@@ -168,12 +194,12 @@ export function FanChart({
                         y={twoLines ? -1 : font * 0.35}
                         fontSize={font}
                         fontWeight={600}
-                        fill="#2D2926"
+                        fill={palette.ink}
                       >
                         {label}
                       </text>
                       {twoLines && (
-                        <text y={font + 1} fontSize={font * 0.82} fill="#5E5954">
+                        <text y={font + 1} fontSize={font * 0.82} fill={palette.ink2}>
                           {years}
                         </text>
                       )}
@@ -185,14 +211,19 @@ export function FanChart({
           })}
           <g>
             <title>{`${nameOf(person)} ${lifespan(person)}`.trim()}</title>
-            <circle r={CENTER - 3} fill="#fff" stroke={accentOf(person.gender)} strokeWidth={2} />
-            <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={-4}>
+            <circle
+              r={CENTER - 3}
+              fill={palette.center}
+              stroke={accentOf(person.gender)}
+              strokeWidth={2}
+            />
+            <text textAnchor="middle" fontSize={13} fontWeight={600} fill={palette.ink} y={-4}>
               {shorten(person.first_name || nameOf(person), CENTER_FIT)}
             </text>
-            <text textAnchor="middle" fontSize={13} fontWeight={600} fill="#2D2926" y={12}>
+            <text textAnchor="middle" fontSize={13} fontWeight={600} fill={palette.ink} y={12}>
               {person.first_name && shorten(person.last_name, CENTER_FIT)}
             </text>
-            <text textAnchor="middle" fontSize={10} fill="#5E5954" y={28}>
+            <text textAnchor="middle" fontSize={10} fill={palette.ink2} y={28}>
               {lifespan(person)}
             </text>
           </g>

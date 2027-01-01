@@ -50,7 +50,7 @@ function Popup({
     <div
       ref={ref}
       aria-label={label}
-      className={`fixed z-50 rounded-xl border border-[#DDD8CA] bg-white shadow-lg ${className}`}
+      className={`border-line-2 bg-surface fixed z-50 rounded-xl border shadow-lg ${className}`}
       {...props}
     >
       {children}
@@ -64,7 +64,7 @@ export type MenuRequest = { title: string; at: Point; items: MenuItem[] };
 export function Menu({ title, at, items, onClose }: MenuRequest & { onClose: () => void }) {
   return (
     <Popup role="menu" label={title} at={at} onClose={onClose} className="w-56 py-1">
-      <p title={title} className="truncate px-3 pt-1 pb-1.5 text-xs font-medium text-[#6B665E]">
+      <p title={title} className="text-ink-4 truncate px-3 pt-1 pb-1.5 text-xs font-medium">
         {title}
       </p>
       <div className="max-h-72 overflow-y-auto">
@@ -80,7 +80,7 @@ export function Menu({ title, at, items, onClose }: MenuRequest & { onClose: () 
               const next = e.currentTarget[`${step}ElementSibling` as 'nextElementSibling'];
               (next as HTMLElement | null)?.focus();
             }}
-            className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9] focus:bg-[#F5F2E9] focus:outline-none pointer-coarse:py-3 ${i.danger ? 'text-red-700' : 'text-[#2D2926]'}`}
+            className={`hover:bg-paper-2 focus:bg-paper-2 block w-full px-3 py-1.5 text-left text-sm focus:outline-none pointer-coarse:py-3 ${i.danger ? 'text-red-700' : 'text-ink'}`}
             onClick={() => {
               onClose();
               i.onPick();
@@ -138,7 +138,7 @@ export function LineMenu({
   const title = lineage ? `${a}, parent of ${b}` : `${a} and ${b}`;
   return (
     <Popup role="dialog" label={title} at={at} onClose={onClose} className="w-72 p-3">
-      <p className="mb-2 text-sm font-medium text-[#2D2926]">{title}</p>
+      <p className="text-ink mb-2 text-sm font-medium">{title}</p>
       {rel.type === 'spouse' ? (
         <Segments
           label="Status"

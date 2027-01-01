@@ -111,7 +111,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Print and export"
-      className="fixed inset-0 z-50 flex flex-col bg-[#E4DFCF] md:flex-row"
+      className="bg-canvas fixed inset-0 z-50 flex flex-col md:flex-row"
     >
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 md:p-10">
         <div
@@ -151,7 +151,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="flex max-h-[55svh] w-full flex-col border-l border-[#DAD6C9] bg-[#FBFAF5] md:max-h-none md:w-80">
+      <div className="border-line bg-paper-3 flex max-h-[55svh] w-full flex-col border-l md:max-h-none md:w-80">
         <header className="flex items-center justify-between p-4 pb-2">
           <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">
             Print and export
@@ -215,21 +215,21 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
               </Field>
             ))}
           </div>
-          <p className="text-sm text-[#5E5954]" role="status">
+          <p className="text-ink-2 text-sm" role="status">
             {pages.length} {pages.length === 1 ? 'sheet' : 'sheets'}
             {pages.length < setup.cols * setup.rows && ', as the rest would be blank'}. Names print{' '}
             {textMm.toFixed(1)} mm high
             {textMm < 1.8 ? ', which is hard to read. Use more sheets or larger paper.' : '.'}
           </p>
           <fieldset className="grid grid-cols-2 gap-2 text-sm">
-            <legend className="mb-1.5 text-xs font-medium text-[#5E5954]">Show</legend>
+            <legend className="text-ink-2 mb-1.5 text-xs font-medium">Show</legend>
             {TOGGLES.map((key) => (
               <label key={key} className="flex items-center gap-2 capitalize">
                 <input
                   type="checkbox"
                   checked={show[key]}
                   onChange={(e) => setShow({ ...show, [key]: e.target.checked })}
-                  className="size-4 accent-[#2F5D4A]"
+                  className="accent-brand size-4"
                 />
                 {key}
               </label>
@@ -246,7 +246,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
                   <li key={p.id} className="flex items-center justify-between text-sm">
                     <span
                       title={nameOf(p)}
-                      className={cn('truncate', off && 'text-[#8C8782] line-through')}
+                      className={cn('truncate', off && 'text-ink-3 line-through')}
                     >
                       {nameOf(p)}
                     </span>
@@ -266,7 +266,7 @@ export function PrintStudio({ onClose }: { onClose: () => void }) {
             </ul>
           </details>
         </div>
-        <div className="grid grid-cols-2 gap-2 border-t border-[#DAD6C9] p-4">
+        <div className="border-line grid grid-cols-2 gap-2 border-t p-4">
           <PrimaryButton
             disabled={!!busy || !scene.body}
             onClick={() =>

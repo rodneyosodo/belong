@@ -160,7 +160,7 @@ export function McpConnectCard() {
 
   const codeBlock = (code: string) => (
     <div className="relative">
-      <pre className="overflow-x-auto rounded-xl border border-[#D6D0BE] bg-[#FBFAF5] p-3 pr-12 font-mono text-xs leading-relaxed text-[#2D2926]">
+      <pre className="border-line-4 bg-paper-3 text-ink overflow-x-auto rounded-xl border p-3 pr-12 font-mono text-xs leading-relaxed">
         <code>{code}</code>
       </pre>
       <Button
@@ -196,12 +196,12 @@ export function McpConnectCard() {
           </TabsList>
           {clients.map((client) => (
             <TabsContent key={client.id} value={client.id} className="mt-3 flex flex-col gap-3">
-              <p className="text-sm leading-relaxed text-[#5E5954]">{client.hint}</p>
+              <p className="text-ink-2 text-sm leading-relaxed">{client.hint}</p>
               {codeBlock(client.code)}
             </TabsContent>
           ))}
         </Tabs>
-        <p className="mt-4 text-xs leading-relaxed text-[#8C8782]">
+        <p className="text-ink-3 mt-4 text-xs leading-relaxed">
           Choose Streamable HTTP if asked. Belong uses the header{' '}
           <code>Authorization: Bearer belong_…</code> — no OAuth needed. Keep your key private.
         </p>

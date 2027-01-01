@@ -113,9 +113,7 @@ export function Chat({
           i % 2 ? (
             <strong
               key={i}
-              className={cn(
-                part === `@${me?.name}` && 'rounded bg-[#F3D9A0] px-0.5 text-[#2D2926]',
-              )}
+              className={cn(part === `@${me?.name}` && 'rounded bg-gold-tint-2 px-0.5 text-ink')}
             >
               {part}
             </strong>
@@ -135,7 +133,7 @@ export function Chat({
         panelClass(floating),
       )}
     >
-      <header className="flex items-center justify-between border-b border-[#ECEAE1] p-4">
+      <header className="border-line-6 flex items-center justify-between border-b p-4">
         <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">Family</h2>
         <IconButton label="Close" onClick={onClose}>
           <XIcon className="size-4" />
@@ -168,7 +166,7 @@ export function Chat({
             const mine = m.user_id === me?.id;
             return (
               <li key={m.id} className={cn('group flex max-w-[85%] flex-col', mine && 'self-end')}>
-                <p className={cn('mb-0.5 text-xs text-[#8C8782]', mine && 'text-right')}>
+                <p className={cn('mb-0.5 text-xs text-ink-3', mine && 'text-right')}>
                   {!mine && `${m.author} · `}
                   {new Date(m.created_at).toLocaleString(undefined, {
                     day: 'numeric',
@@ -180,7 +178,7 @@ export function Chat({
                 <p
                   className={cn(
                     'rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap',
-                    mine ? 'bg-[#2F5D4A] text-white' : 'border border-[#DAD6C9] bg-white',
+                    mine ? 'bg-brand text-white' : 'border border-line bg-surface',
                   )}
                 >
                   {withMentions(m.body)}
@@ -196,7 +194,7 @@ export function Chat({
                         aria-pressed={!!me && who.includes(me.id)}
                         onClick={() => act(() => messageApi.react(treeId, m.id, emoji))}
                         className={cn(
-                          'rounded-full px-1.5 py-0.5 text-xs hover:bg-[#ECEAE1] aria-pressed:bg-[#ECEAE1]',
+                          'rounded-full px-1.5 py-0.5 text-xs hover:bg-surface-3 aria-pressed:bg-surface-3',
                           who.length === 0 &&
                             'md:opacity-0 md:group-focus-within:opacity-60 md:group-hover:opacity-60',
                         )}
@@ -211,7 +209,7 @@ export function Chat({
                       type="button"
                       aria-label="Delete message"
                       onClick={() => act(() => messageApi.delete(treeId, m.id))}
-                      className="p-1 text-[#8C8782] hover:text-red-600 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
+                      className="text-ink-3 p-1 hover:text-red-600 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
                     >
                       <Trash2Icon className="size-3.5" />
                     </button>
@@ -225,7 +223,7 @@ export function Chat({
       </div>
       <form
         hidden={tab !== 'chat'}
-        className="relative flex gap-2 border-t border-[#ECEAE1] p-3 [[hidden]]:hidden"
+        className="border-line-6 relative flex gap-2 border-t p-3 [[hidden]]:hidden"
         onSubmit={async (e) => {
           e.preventDefault();
           const body = draft.trim();
@@ -233,7 +231,7 @@ export function Chat({
         }}
       >
         {suggestions.length > 0 && (
-          <ul className="absolute bottom-full left-3 mb-1 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-[#DAD6C9] bg-white shadow-lg">
+          <ul className="border-line bg-surface absolute bottom-full left-3 mb-1 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border shadow-lg">
             {suggestions.map((m) => (
               <li key={m.id}>
                 <button
@@ -243,7 +241,7 @@ export function Chat({
                     input.current?.focus();
                   }}
                   title={m.name}
-                  className="w-full truncate px-3 py-1.5 text-left text-sm hover:bg-[#F5F2E9]"
+                  className="hover:bg-paper-2 w-full truncate px-3 py-1.5 text-left text-sm"
                 >
                   {m.name}
                 </button>

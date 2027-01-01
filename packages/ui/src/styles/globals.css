@@ -50,9 +50,118 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --font-sans: 'Inter Variable', sans-serif;
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-paper-4: var(--paper-4);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-surface-5: var(--surface-5);
+  --color-surface-6: var(--surface-6);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-line-3: var(--line-3);
+  --color-line-4: var(--line-4);
+  --color-line-5: var(--line-5);
+  --color-line-6: var(--line-6);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-ink-5: var(--ink-5);
+  --color-ink-solid: var(--ink-solid);
+  --color-ink-solid-2: var(--ink-solid-2);
+  --color-on-solid: var(--on-solid);
+  --color-on-solid-muted: var(--on-solid-muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-tint-2: var(--brand-tint-2);
+  --color-brand-fg: var(--brand-fg);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-gold-tint: var(--gold-tint);
+  --color-gold-tint-2: var(--gold-tint-2);
+  --color-clay: var(--clay);
+  --color-clay-ink: var(--clay-ink);
+  --color-clay-tint: var(--clay-tint);
+  --color-clay-tint-2: var(--clay-tint-2);
+  --color-clay-line: var(--clay-line);
+  --color-olive: var(--olive);
+  --color-sand: var(--sand);
+  --color-canvas: var(--canvas);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-bg-2: var(--danger-bg-2);
+  --color-danger-line: var(--danger-line);
+  --color-danger-ink: var(--danger-ink);
+  --color-success-bg: var(--success-bg);
+  --color-success-line: var(--success-line);
+  --color-success-ink: var(--success-ink);
+  --color-info-bg: var(--info-bg);
+  --color-info-ink: var(--info-ink);
 }
 
 :root {
+  /* Warm paper palette shared by the family-tree workspace. Light mode keeps the original
+     colours exactly; dark mode remaps the same tokens so every screen follows the theme. */
+  --paper: #f6f4ee;
+  --paper-2: #f5f2e9;
+  --paper-3: #fbfaf5;
+  --paper-4: #fdfcf9;
+  --surface: #ffffff;
+  --surface-2: #f1eee5;
+  --surface-3: #eceae1;
+  --surface-4: #e8e4d8;
+  --surface-5: #e7e2d6;
+  --surface-6: #edead8;
+  --line: #dad6c9;
+  --line-2: #ddd8ca;
+  --line-3: #e3ded0;
+  --line-4: #d6d0be;
+  --line-5: #e7e2d6;
+  --line-6: #eceae1;
+  --ink: #2d2926;
+  --ink-2: #5e5954;
+  --ink-3: #8c8782;
+  --ink-4: #6b665e;
+  --ink-5: #b9af8f;
+  --ink-solid: #2d2926;
+  --ink-solid-2: #3d3531;
+  --on-solid: #f5f2e9;
+  --on-solid-muted: #a3a3a3;
+  --brand: #2f5d4a;
+  --brand-hover: #264c3c;
+  --brand-ink: #2f5d4a;
+  --brand-soft: #4f7a6b;
+  --brand-tint: #eaf0ec;
+  --brand-tint-2: #dce8e1;
+  --brand-fg: #f5f2e9;
+  --gold: #d99a2b;
+  --gold-ink: #a86f0e;
+  --gold-tint: #f5ebd3;
+  --gold-tint-2: #f3d9a0;
+  --clay: #a65f46;
+  --clay-ink: #8a4b2f;
+  --clay-tint: #fbf3ee;
+  --clay-tint-2: #f3e3d3;
+  --clay-line: #e7c9b8;
+  --olive: #7d6b3d;
+  --sand: #c4b896;
+  --canvas: #e4dfcf;
+  --danger-bg: #fef2f2;
+  --danger-bg-2: #fde2e1;
+  --danger-line: #fecaca;
+  --danger-ink: #991b1b;
+  --success-bg: #f0fdf4;
+  --success-line: #bbf7d0;
+  --success-ink: #166534;
+  --info-bg: #dce7f5;
+  --info-ink: #2b5b8a;
+  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.153 0.006 107.1);
   --card: oklch(1 0 0);
@@ -88,6 +197,55 @@
 }
 
 .dark {
+  --paper: #141310;
+  --paper-2: #1c1a17;
+  --paper-3: #171512;
+  --paper-4: #1d1b17;
+  --surface: #23211d;
+  --surface-2: #2a2723;
+  --surface-3: #322f2a;
+  --surface-4: #39352f;
+  --surface-5: #3f3a33;
+  --surface-6: #35312b;
+  --line: #3c3832;
+  --line-2: #46413a;
+  --line-3: #35312c;
+  --line-4: #4d4840;
+  --line-5: #38342e;
+  --line-6: #34302b;
+  --ink: #f5f2e9;
+  --ink-2: #c9c3b8;
+  --ink-3: #9c968b;
+  --ink-4: #b2ab9f;
+  --ink-5: #8f887a;
+  --brand: #2f5d4a;
+  --brand-hover: #3a725b;
+  --brand-ink: #7fb89d;
+  --brand-soft: #6f9d89;
+  --brand-tint: #233a31;
+  --brand-tint-2: #29463b;
+  --gold: #e0a93f;
+  --gold-ink: #e6b45a;
+  --gold-tint: #3a301c;
+  --gold-tint-2: #46381f;
+  --clay: #d08a6f;
+  --clay-ink: #e0a88f;
+  --clay-tint: #2e211b;
+  --clay-tint-2: #33241c;
+  --clay-line: #5a3d32;
+  --olive: #c9ae6e;
+  --sand: #8a7d60;
+  --canvas: #0f0e0c;
+  --danger-bg: #3a1f1f;
+  --danger-bg-2: #3d2222;
+  --danger-line: #6b3333;
+  --danger-ink: #f2a3a3;
+  --success-bg: #1d3327;
+  --success-line: #2f5a41;
+  --success-ink: #8fd4aa;
+  --info-bg: #1f3347;
+  --info-ink: #8fc1eb;
+  color-scheme: dark;
   --background: oklch(0.153 0.006 107.1);
   --foreground: oklch(0.988 0.003 106.5);
   --card: oklch(0.228 0.013 107.4);
@@ -157,5 +315,27 @@
   }
   [data-slot='tabs-list'] {
     height: auto;
+  }
+}
+
+@layer utilities {
+  .dark .text-red-600,
+  .dark .text-red-700,
+  .dark .text-red-800 {
+    color: var(--danger-ink);
+  }
+  .dark .bg-red-50,
+  .dark .bg-red-100 {
+    background-color: var(--danger-bg);
+  }
+  .dark .border-red-200 {
+    border-color: var(--danger-line);
+  }
+  .dark .text-amber-600,
+  .dark .text-amber-800 {
+    color: var(--gold-ink);
+  }
+  .dark .bg-amber-50 {
+    background-color: var(--gold-tint);
   }
 }

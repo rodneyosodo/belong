@@ -164,8 +164,8 @@ export function ApiKeysCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {newKey && (
-          <div className="rounded-xl border border-[#2F5D4A]/30 bg-[#F5F2E9] p-3">
-            <p className="text-sm font-medium text-[#2D2926]">
+          <div className="border-brand/30 bg-paper-2 rounded-xl border p-3">
+            <p className="text-ink text-sm font-medium">
               Copy “{newKey.name}” now — it won’t be shown again
             </p>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -189,7 +189,7 @@ export function ApiKeysCard() {
               </Button>
             </div>
             {newKey.expiresAt && (
-              <p className="mt-1.5 text-xs text-[#5E5954]">
+              <p className="text-ink-2 mt-1.5 text-xs">
                 Expires {dateText(newKey.expiresAt)} · MCP endpoint:{' '}
                 <code className="text-[11px]">{window.location.origin}/mcp</code>
               </p>
@@ -199,7 +199,7 @@ export function ApiKeysCard() {
 
         <form
           onSubmit={handleCreate}
-          className="flex flex-col gap-3 rounded-xl border border-[#D6D0BE] bg-[#FBFAF5] p-3 sm:flex-row sm:items-end"
+          className="border-line-4 bg-paper-3 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-end"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Label htmlFor="api-key-name">Key name</Label>
@@ -237,11 +237,11 @@ export function ApiKeysCard() {
         </form>
 
         {keys === null ? (
-          <p className="flex items-center gap-2 text-sm text-[#8C8782]">
+          <p className="text-ink-3 flex items-center gap-2 text-sm">
             <Loader2 className="size-4 animate-spin" /> Loading API keys…
           </p>
         ) : keys.length === 0 ? (
-          <p className="text-sm text-[#8C8782]">
+          <p className="text-ink-3 text-sm">
             No API keys yet. Create one above to connect an MCP client.
           </p>
         ) : (
@@ -249,23 +249,23 @@ export function ApiKeysCard() {
             {keys.map((key) => (
               <li
                 key={key.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D6D0BE] bg-white px-4 py-3"
+                className="border-line-4 bg-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#2D2926]">
+                  <p className="text-ink flex flex-wrap items-center gap-2 text-sm font-medium">
                     <span className="truncate">{key.name || 'Unnamed key'}</span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        key.enabled ? 'bg-[#DCE8E1] text-[#2F5D4A]' : 'bg-[#ECEAE1] text-[#5E5954]'
+                        key.enabled ? 'bg-brand-tint-2 text-brand-ink' : 'bg-surface-3 text-ink-2'
                       }`}
                     >
                       {key.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   </p>
-                  <p className="mt-0.5 font-mono text-xs text-[#8C8782]">
+                  <p className="text-ink-3 mt-0.5 font-mono text-xs">
                     {key.start ? `${key.start}…` : key.prefix ? `${key.prefix}…` : key.id}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#5E5954]">
+                  <p className="text-ink-2 mt-0.5 text-xs">
                     {[
                       key.createdAt && `Created ${dateText(key.createdAt)}`,
                       key.expiresAt ? `Expires ${dateText(key.expiresAt)}` : 'No expiry',

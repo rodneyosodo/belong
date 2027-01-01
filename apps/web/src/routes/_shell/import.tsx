@@ -190,27 +190,25 @@ function ImportPage() {
       </header>
       <div className="flex flex-1 items-start justify-center p-6">
         <div className="w-full max-w-2xl space-y-4">
-          <Card className="border-[#DAD6C9] shadow-sm">
+          <Card className="border-line shadow-sm">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926]">
-                <Upload className="size-4 text-[#2F5D4A]" />
+              <CardTitle className="text-ink flex items-center gap-2 font-['Playfair_Display_Variable'] text-lg font-semibold">
+                <Upload className="text-brand-ink size-4" />
                 Import GEDCOM
               </CardTitle>
-              <CardDescription className="text-xs text-[#5E5954]">
+              <CardDescription className="text-ink-2 text-xs">
                 Upload a GEDCOM (.ged) file to populate a family tree.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-[#2D2926]">
-                  Import into
-                </label>
+                <label className="text-ink mb-1.5 block text-sm font-medium">Import into</label>
                 {trees.length > 0 ? (
                   <select
                     aria-label="Import into"
                     value={selectedTreeId}
                     onChange={(e) => setSelectedTreeId(e.target.value)}
-                    className="w-full rounded-lg border border-[#DAD6C9] bg-white px-3 py-2 text-sm text-[#2D2926] outline-none focus:border-[#2F5D4A]"
+                    className="border-line bg-surface text-ink focus:border-brand w-full rounded-lg border px-3 py-2 text-sm outline-none"
                   >
                     {trees.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -223,7 +221,7 @@ function ImportPage() {
                     type="button"
                     onClick={handleCreateTree}
                     disabled={creating}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#DAD6C9] bg-[#F5F2E9] px-4 py-2 text-sm font-medium text-[#2D2926] hover:bg-white disabled:opacity-50"
+                    className="border-line bg-paper-2 text-ink hover:bg-surface flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
                   >
                     {creating ? (
                       <>
@@ -249,14 +247,14 @@ function ImportPage() {
                     e.preventDefault();
                     openFile(e.dataTransfer.files[0]);
                   }}
-                  className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[#DAD6C9] bg-white p-8 text-center transition-colors hover:border-[#2F5D4A]"
+                  className="border-line bg-surface hover:border-brand flex w-full cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed p-8 text-center transition-colors"
                 >
-                  <FileText className="size-8 text-[#8C8782]" />
+                  <FileText className="text-ink-3 size-8" />
                   <div>
-                    <p className="text-sm font-medium text-[#2D2926]">
+                    <p className="text-ink text-sm font-medium">
                       {fileName ?? 'Choose a .ged file, or drop it here'}
                     </p>
-                    <p className="mt-0.5 text-xs text-[#8C8782]">
+                    <p className="text-ink-3 mt-0.5 text-xs">
                       GEDCOM 5.5.1 and 7.0. Nothing is added until you confirm.
                     </p>
                   </div>
@@ -302,9 +300,9 @@ function ImportPage() {
           </Card>
 
           {parsed && (
-            <Card className="border-[#DAD6C9] shadow-sm">
+            <Card className="border-line shadow-sm">
               <CardHeader>
-                <CardTitle className="text-base text-[#2D2926]">
+                <CardTitle className="text-ink text-base">
                   {chosen.length} of {parsed.persons.length} people selected
                 </CardTitle>
                 <CardDescription>
@@ -333,7 +331,7 @@ function ImportPage() {
                     None
                   </SoftButton>
                 </div>
-                <ul className="max-h-96 divide-y divide-[#ECEAE1] overflow-y-auto">
+                <ul className="divide-surface-3 max-h-96 divide-y overflow-y-auto">
                   {visible.map(({ p, i }) => {
                     const row = rows[i];
                     if (!row) return null;
@@ -346,16 +344,16 @@ function ImportPage() {
                             type="checkbox"
                             checked={row.include}
                             onChange={(e) => setRow(i, { include: e.target.checked })}
-                            className="size-4 accent-[#2F5D4A]"
+                            className="accent-brand size-4"
                           />
                           <span>
-                            <span className="font-medium text-[#2D2926]">{name}</span>{' '}
-                            <span className="text-[#8C8782]">{lifespan(p)}</span>
+                            <span className="text-ink font-medium">{name}</span>{' '}
+                            <span className="text-ink-3">{lifespan(p)}</span>
                           </span>
                         </label>
                         <button
                           type="button"
-                          className="text-xs font-medium text-[#2F5D4A] hover:underline"
+                          className="text-brand-ink text-xs font-medium hover:underline"
                           onClick={() =>
                             setRows((r) => r.map((x, n) => ({ ...x, include: connected.has(n) })))
                           }
@@ -388,7 +386,7 @@ function ImportPage() {
                   })}
                 </ul>
                 {!q && parsed.persons.length > visible.length && (
-                  <p className="text-xs text-[#8C8782]">
+                  <p className="text-ink-3 text-xs">
                     Showing the first {visible.length}. Search to find anyone else; everyone
                     selected is imported.
                   </p>

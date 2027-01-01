@@ -105,7 +105,7 @@ export function Inspector({
       ref={panel}
       aria-label={nameOf(person)}
       className={cn(
-        'absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col overflow-hidden rounded-t-2xl border-t border-[#DAD6C9] shadow-2xl',
+        'absolute inset-x-0 bottom-0 z-20 flex h-[60%] flex-col overflow-hidden rounded-t-2xl border-t border-line shadow-2xl',
         panelClass(floating),
       )}
     >
@@ -115,11 +115,11 @@ export function Inspector({
           disabled={!canEdit}
           aria-label="Change photo"
           onClick={() => photoInput.current?.click()}
-          className="group relative rounded-full focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none"
+          className="group focus-visible:ring-brand/50 relative rounded-full focus-visible:ring-2 focus-visible:outline-none"
         >
           <Portrait person={person} className="size-14 text-lg" />
           {canEdit && (
-            <span className="absolute -right-1 -bottom-1 rounded-full border border-[#DAD6C9] bg-white p-1 text-[#5E5954] group-hover:text-[#2F5D4A]">
+            <span className="border-line bg-surface text-ink-2 group-hover:text-brand-ink absolute -right-1 -bottom-1 rounded-full border p-1">
               <CameraIcon className="size-3.5" />
             </span>
           )}
@@ -139,11 +139,11 @@ export function Inspector({
         <div className="min-w-0 flex-1">
           <h2
             title={nameOf(person)}
-            className="line-clamp-2 font-['Playfair_Display_Variable'] text-xl leading-tight font-semibold text-[#2D2926]"
+            className="text-ink line-clamp-2 font-['Playfair_Display_Variable'] text-xl leading-tight font-semibold"
           >
             {nameOf(person)}
           </h2>
-          <p className="truncate text-sm text-[#5E5954]">
+          <p className="text-ink-2 truncate text-sm">
             {[lifespan(person), age && `${isDeceased(person) ? 'lived ' : ''}${age.years} years`]
               .filter(Boolean)
               .join(' · ') || (pet ? text('species') : 'No dates yet')}
@@ -172,12 +172,12 @@ export function Inspector({
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto border-t border-[#ECEAE1] p-4">
+      <div className="border-line-6 flex-1 overflow-y-auto border-t p-4">
         {tab === 'about' && (
           <div key={person.id} className="flex flex-col gap-4">
             {canEdit && next && (
-              <p className="text-sm text-[#5E5954]">
-                <span className="font-semibold text-[#2F5D4A]">{percent}% complete.</span> Add{' '}
+              <p className="text-ink-2 text-sm">
+                <span className="text-brand-ink font-semibold">{percent}% complete.</span> Add{' '}
                 {next} next.
               </p>
             )}
@@ -312,7 +312,7 @@ export function Inspector({
                   fields.some((f) => person.metadata[f.key])
                 }
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg py-1 text-sm font-medium text-[#2D2926]">
+                <summary className="text-ink flex cursor-pointer list-none items-center justify-between rounded-lg py-1 text-sm font-medium">
                   More details
                   <ChevronDownIcon className="size-4 transition-transform group-open/details:rotate-180" />
                 </summary>
@@ -387,7 +387,7 @@ export function Inspector({
                 <button
                   type="button"
                   onClick={onMerge}
-                  className="mt-2 inline-flex items-center gap-1.5 self-start text-sm text-[#5E5954] hover:text-[#2D2926] pointer-coarse:py-2"
+                  className="text-ink-2 hover:text-ink mt-2 inline-flex items-center gap-1.5 self-start text-sm pointer-coarse:py-2"
                 >
                   <CombineIcon className="size-4" /> Merge with a duplicate
                 </button>
@@ -402,7 +402,7 @@ export function Inspector({
                       });
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 self-start text-sm text-[#5E5954] hover:text-red-700 pointer-coarse:py-2"
+                  className="text-ink-2 inline-flex items-center gap-1.5 self-start text-sm hover:text-red-700 pointer-coarse:py-2"
                 >
                   <Trash2Icon className="size-4" /> Remove from tree
                 </button>
@@ -422,7 +422,7 @@ export function Inspector({
               </SoftButton>
             )}
             {entries.length === 0 && (
-              <p className="py-6 text-center text-sm text-[#5E5954]">
+              <p className="text-ink-2 py-6 text-center text-sm">
                 School, first job, the trip everyone still talks about. Start anywhere.
               </p>
             )}
@@ -462,7 +462,7 @@ function FamilyTab({
 
   if (owner) {
     return (
-      <div className="flex items-center gap-2 text-sm text-[#5E5954]">
+      <div className="text-ink-2 flex items-center gap-2 text-sm">
         Belongs with <PersonChip person={owner} onClick={() => onSelect(owner.id)} />
       </div>
     );
@@ -486,7 +486,7 @@ function FamilyTab({
         </select>
       ) : (
         ['adopted', 'step'].includes(lineageOf(l.rel.type)) && (
-          <span className="text-xs text-[#8C8782]">{lineageOf(l.rel.type)}</span>
+          <span className="text-ink-3 text-xs">{lineageOf(l.rel.type)}</span>
         )
       )}
       {canEdit && (
@@ -504,12 +504,12 @@ function FamilyTab({
     (items.length > 0 || (canEdit && side)) && (
       <section>
         <div className="mb-1.5 flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-[#5E5954]">{title}</h3>
+          <h3 className="text-ink-2 text-xs font-semibold">{title}</h3>
           {canEdit && side && (
             <button
               type="button"
               onClick={() => onAdd(person, side)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#2F5D4A] hover:underline pointer-coarse:px-3 pointer-coarse:py-2.5"
+              className="text-brand-ink inline-flex items-center gap-1 text-xs font-medium hover:underline pointer-coarse:px-3 pointer-coarse:py-2.5"
             >
               <PlusIcon className="size-3" /> Add
             </button>
@@ -540,7 +540,7 @@ function FamilyTab({
         family.siblings(person.id).map((s) => (
           <li key={s.id} className="flex items-center gap-2">
             <PersonChip person={s.person} onClick={() => onSelect(s.id)} />
-            {s.half && <span className="text-xs text-[#8C8782]">half</span>}
+            {s.half && <span className="text-ink-3 text-xs">half</span>}
           </li>
         )),
       )}
@@ -553,7 +553,7 @@ function FamilyTab({
         )),
       )}
       {people.length > 1 && (
-        <section className="rounded-xl bg-[#ECEAE1]/60 p-3">
+        <section className="bg-surface-3/60 rounded-xl p-3">
           <Field label={`How is someone related to ${person.first_name || nameOf(person)}?`}>
             {(id) => (
               <select
@@ -574,7 +574,7 @@ function FamilyTab({
             )}
           </Field>
           {target && (
-            <p role="status" className="mt-2 text-sm text-[#2D2926]">
+            <p role="status" className="text-ink mt-2 text-sm">
               {kinship ? (
                 <>
                   {nameOf(target)} is {nameOf(person)}’s <strong>{kinship}</strong>.
@@ -595,7 +595,7 @@ function Marriage({ rel }: { rel: Relationship }) {
   const value = (key: string) => String(rel.metadata[key] ?? '');
   if (!canEdit) {
     const line = [value('status'), formatDate(value('date')), value('place')].filter(Boolean);
-    return line.length > 0 && <p className="mt-1 text-xs text-[#5E5954]">{line.join(' · ')}</p>;
+    return line.length > 0 && <p className="text-ink-2 mt-1 text-xs">{line.join(' · ')}</p>;
   }
   return (
     <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">

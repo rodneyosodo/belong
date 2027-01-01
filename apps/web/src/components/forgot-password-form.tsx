@@ -18,21 +18,21 @@ import { authClient } from '@/lib/auth-client';
 
 function LeftPanel() {
   return (
-    <div className="relative hidden w-1/2 flex-col items-center justify-center bg-[#2D2926] p-16 lg:flex">
+    <div className="bg-ink-solid relative hidden w-1/2 flex-col items-center justify-center p-16 lg:flex">
       <div className="flex w-full max-w-[480px] flex-col gap-10">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2F5D4A]">
-              <LucideGitBranch className="size-6 text-[#F5F2E9]" />
+            <div className="bg-brand flex h-11 w-11 items-center justify-center rounded-xl">
+              <LucideGitBranch className="text-on-solid size-6" />
             </div>
-            <span className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#F5F2E9]">
+            <span className="text-on-solid font-['Playfair_Display_Variable'] text-[28px] font-semibold">
               Belong
             </span>
           </div>
-          <h1 className="font-['Playfair_Display_Variable'] text-4xl leading-tight font-semibold text-[#F5F2E9]">
+          <h1 className="text-on-solid font-['Playfair_Display_Variable'] text-4xl leading-tight font-semibold">
             Reset your password.
           </h1>
-          <p className="text-base leading-relaxed text-[#8C8782]">
+          <p className="text-ink-3 text-base leading-relaxed">
             Enter your email and we&apos;ll send you a link to reset your password.
           </p>
         </div>
@@ -49,10 +49,10 @@ function LeftPanel() {
 function Feature({ icon: Icon, text }: { icon: React.ElementType; text: string }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex size-9 items-center justify-center rounded-lg bg-[#3D3531]">
-        <Icon className="size-[18px] text-[#2F5D4A]" />
+      <div className="bg-ink-solid-2 flex size-9 items-center justify-center rounded-lg">
+        <Icon className="text-brand-ink size-[18px]" />
       </div>
-      <span className="text-sm text-[#A3A3A3]">{text}</span>
+      <span className="text-on-solid-muted text-sm">{text}</span>
     </div>
   );
 }
@@ -89,22 +89,22 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
     return (
       <div className={cn('flex min-h-svh', className)} {...props}>
         <LeftPanel />
-        <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-6 md:p-16">
+        <div className="bg-paper-2 flex flex-1 items-center justify-center p-6 md:p-16">
           <div className="flex w-full max-w-[400px] flex-col items-center gap-6 text-center">
-            <div className="flex size-14 items-center justify-center rounded-full bg-[#2F5D4A]/10">
-              <MailCheck className="size-7 text-[#2F5D4A]" />
+            <div className="bg-brand/10 flex size-14 items-center justify-center rounded-full">
+              <MailCheck className="text-brand-ink size-7" />
             </div>
             <div className="flex flex-col gap-2">
-              <h2 className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#2D2926]">
+              <h2 className="text-ink font-['Playfair_Display_Variable'] text-[28px] font-semibold">
                 Check your email
               </h2>
-              <p className="text-sm text-[#5E5954]">
+              <p className="text-ink-2 text-sm">
                 If an account with that email exists, we&apos;ve sent a password reset link.
               </p>
             </div>
             <Link
               to="/login"
-              className="flex items-center gap-1.5 text-[13px] font-medium text-[#2F5D4A] hover:underline"
+              className="text-brand-ink flex items-center gap-1.5 text-[13px] font-medium hover:underline"
             >
               <ArrowLeft className="size-3.5" />
               Back to sign in
@@ -118,18 +118,18 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
   return (
     <div className={cn('flex min-h-svh', className)} {...props}>
       <LeftPanel />
-      <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-6 md:p-16">
+      <div className="bg-paper-2 flex flex-1 items-center justify-center p-6 md:p-16">
         <div className="flex w-full max-w-[400px] flex-col gap-8">
           <div className="flex flex-col gap-2">
-            <h2 className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#2D2926]">
+            <h2 className="text-ink font-['Playfair_Display_Variable'] text-[28px] font-semibold">
               Forgot password?
             </h2>
-            <p className="text-sm text-[#5E5954]">No worries, we&apos;ll send you a reset link.</p>
+            <p className="text-ink-2 text-sm">No worries, we&apos;ll send you a reset link.</p>
           </div>
 
           <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="email" className="text-[13px] font-medium text-[#2D2926]">
+              <Label htmlFor="email" className="text-ink text-[13px] font-medium">
                 Email
               </Label>
               <Input
@@ -138,22 +138,22 @@ export function ForgotPasswordForm({ className, ...props }: React.ComponentProps
                 type="email"
                 placeholder="m@example.com"
                 required
-                className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                className="border-line bg-surface text-ink placeholder:text-ink-3 h-11 rounded-lg px-3 text-sm"
               />
             </div>
             <Button
               type="submit"
               disabled={loading}
-              className="h-11 rounded-lg bg-[#2F5D4A] text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C]"
+              className="bg-brand text-on-solid hover:bg-brand-hover h-11 rounded-lg text-sm font-semibold"
             >
               {loading && <Loader2 className="mr-2 size-4 animate-spin" />}
               Send reset link
             </Button>
           </form>
 
-          <p className="text-center text-[13px] text-[#5E5954]">
+          <p className="text-ink-2 text-center text-[13px]">
             Remember your password?{' '}
-            <button type="button" className="font-semibold text-[#2F5D4A] hover:underline">
+            <button type="button" className="text-brand-ink font-semibold hover:underline">
               <Link to="/login">Sign in</Link>
             </button>
           </p>

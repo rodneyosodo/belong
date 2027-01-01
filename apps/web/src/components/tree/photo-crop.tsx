@@ -72,7 +72,7 @@ export function PhotoCrop({
         height={OUT}
         tabIndex={0}
         aria-label="Photo preview. Use the arrow keys to move it."
-        className="mx-auto block aspect-square w-full max-w-[280px] cursor-grab touch-none rounded-full border-2 border-[#2F5D4A] active:cursor-grabbing"
+        className="border-brand mx-auto block aspect-square w-full max-w-[280px] cursor-grab touch-none rounded-full border-2 active:cursor-grabbing"
         onPointerDown={(e) => {
           if (drag.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -105,7 +105,7 @@ export function PhotoCrop({
           move(by[0], by[1], canvas.current?.clientWidth ?? VIEW);
         }}
       />
-      <label className="flex items-center gap-3 text-sm text-[#5E5954]">
+      <label className="text-ink-2 flex items-center gap-3 text-sm">
         Zoom
         <input
           type="range"
@@ -114,7 +114,7 @@ export function PhotoCrop({
           step={0.05}
           value={zoom}
           onChange={(e) => setZoom(+e.target.value)}
-          className="flex-1 accent-[#2F5D4A]"
+          className="accent-brand flex-1"
         />
       </label>
       <div className="flex justify-end gap-2">

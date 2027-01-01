@@ -9,7 +9,7 @@ export function SaveBadge() {
   return (
     <span
       role="status"
-      className={`flex items-center gap-1 text-xs whitespace-nowrap md:px-2 ${state === 'failed' ? 'text-red-700' : 'text-[#5E5954] max-md:sr-only'}`}
+      className={`flex items-center gap-1 text-xs whitespace-nowrap md:px-2 ${state === 'failed' ? 'text-red-700' : 'text-ink-2 max-md:sr-only'}`}
     >
       <Icon className="size-3.5" />
       <span className="max-md:sr-only">
