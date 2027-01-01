@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
-    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.48.0",
@@ -30,7 +30,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@fontsource-variable/playfair-display": "^6.0.0",
+    "@fontsource-variable/playfair-display": "^6.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@turbo/gen": "^2.10.7",
     "@types/node": "^26.6.3",
