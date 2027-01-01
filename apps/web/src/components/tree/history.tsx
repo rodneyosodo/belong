@@ -33,6 +33,18 @@ function describe(h: HistoryEntry): string {
 const fieldChanges = (h: HistoryEntry) =>
   Object.entries(h.changes).filter((c): c is [string, [unknown, unknown]] => Array.isArray(c[1]));
 
+function viaLabel(h: HistoryEntry) {
+  const parts: string[] = [];
+  if (h.api_key_name || h.api_key_prefix) {
+    parts.push(
+      `API key “${h.api_key_name || 'unnamed'}”${h.api_key_prefix ? ` (${h.api_key_prefix}…)` : ''}`,
+    );
+  }
+  if (h.client === 'mcp') parts.push(h.tool ? `MCP · ${h.tool}` : 'MCP');
+  else if (h.client && h.client !== 'web') parts.push(h.client);
+  return parts.join(' · ');
+}
+
 export function History({ person }: { person: Person }) {
   const { treeId, family, canEdit, updatePerson, undoMerge, fields: treeFields } = useTree();
   const fieldDefs = treeFields.map((f) => ({ key: f.key, label: f.label }));
@@ -70,15 +82,22 @@ export function History({ person }: { person: Person }) {
             <p className="text-[#2D2926]">
               <strong>{h.author ?? 'Someone'}</strong> {describe(h)}
             </p>
-            <time dateTime={h.created_at} className="text-xs text-[#5E5954]">
-              {new Date(h.created_at).toLocaleString(undefined, {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </time>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#5E5954]">
+              <time dateTime={h.created_at}>
+                {new Date(h.created_at).toLocaleString(undefined, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </time>
+              {viaLabel(h) && (
+                <span className="rounded-full bg-[#ECEAE1] px-1.5 py-0.5 text-[10px] font-medium">
+                  via {viaLabel(h)}
+                </span>
+              )}
+            </div>
             {fieldChanges(h).length > 0 && (
               <dl className="mt-1.5 flex flex-col gap-1.5 rounded-lg bg-[#ECEAE1]/60 p-2.5 text-xs">
                 {fieldChanges(h).map(([field, [before, after]]) => (

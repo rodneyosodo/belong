@@ -2,6 +2,7 @@ import { Elysia } from 'elysia';
 import type { PoolClient } from 'pg';
 
 import { HttpError, isUuid, patch, requirePeople, requireTree } from '../lib/access';
+import { auditFor, lockTree, personNames, resolveActor, type Actor } from '../lib/audit';
 import { personName, pool, transaction } from '../lib/db';
 import { diffPerson, recordHistory, type Changes } from '../lib/history';
 import { BIRTH_TYPES, isAncestor, PERSON_COLUMNS } from './persons';
@@ -22,12 +23,20 @@ type Undo = {
 
 const PLAIN_COLUMNS = Object.values(PERSON_COLUMNS).filter((c) => c !== 'metadata');
 
-async function merge(treeId: string, userId: string, keptId: string, body: any) {
+async function merge(
+  context: { request: Request },
+  treeId: string,
+  userId: string,
+  keptId: string,
+  body: any,
+  actor?: Actor | null,
+) {
   const removedId = body?.remove_id;
   if (keptId === removedId) throw new HttpError(400, 'Choose two different people');
   await requirePeople(treeId, [keptId, removedId]);
 
   return transaction(async (db) => {
+    await lockTree(db, treeId);
     const { rows } = await db.query(
       `SELECT * FROM persons WHERE id = ANY($1) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
       [[keptId, removedId]],
@@ -124,6 +133,16 @@ async function merge(treeId: string, userId: string, keptId: string, body: any) 
       action: 'merged',
       changes: { ...changes, other: removedId },
       ref: id,
+      actor,
+    });
+    const names = await personNames(db, treeId, [keptId, removedId]);
+    await auditFor(context, treeId, 'person.merge', {
+      db,
+      actor,
+      entityType: 'person',
+      entityId: keptId,
+      summary: `merged ${names.get(removedId) ?? 'another person'} into ${names.get(keptId) ?? 'a person'}`,
+      metadata: { merge_id: id, kept_id: keptId, removed_id: removedId },
     });
     return { id };
   });
@@ -194,9 +213,16 @@ const repoint = (db: PoolClient, ids: string[], from: string, to: string) =>
     [ids, from, to],
   );
 
-async function undoMerge(treeId: string, userId: string, mergeId: string) {
+async function undoMerge(
+  context: { request: Request },
+  treeId: string,
+  userId: string,
+  mergeId: string,
+  actor?: Actor | null,
+) {
   if (!isUuid(mergeId)) throw new HttpError(404, 'Merge not found');
   await transaction(async (db) => {
+    await lockTree(db, treeId);
     const { rows } = await db.query(
       `UPDATE person_merges SET undone_at = now() WHERE id = $1 AND organization_id = $2 AND undone_at IS NULL RETURNING *`,
       [mergeId, treeId],
@@ -273,6 +299,15 @@ async function undoMerge(treeId: string, userId: string, mergeId: string) {
       personId: keptId,
       action: 'unmerged',
       changes: { other: removedId },
+      actor,
+    });
+    await auditFor(context, treeId, 'person.unmerge', {
+      db,
+      actor,
+      entityType: 'merge',
+      entityId: mergeId,
+      summary: 'undid a merge',
+      metadata: { merge_id: mergeId },
     });
   });
 }
@@ -285,7 +320,8 @@ export const mergeRoutes = new Elysia({ prefix: '/api/trees/:id' })
     const { rows } = await pool.query(
       `SELECT h.id, h.action, h.changes, h.created_at, h.created_by AS user_id, u.name AS author,
               ${personName('o')} AS other_name,
-              CASE WHEN m.undone_at IS NULL THEN m.id END AS merge_id
+              CASE WHEN m.undone_at IS NULL THEN m.id END AS merge_id,
+              h.api_key_id, h.api_key_name, h.api_key_prefix, h.client, h.tool
        FROM person_history h
        LEFT JOIN "user" u ON u.id = h.created_by
        LEFT JOIN persons o ON o.id = (h.changes->>'other')::uuid
@@ -293,8 +329,21 @@ export const mergeRoutes = new Elysia({ prefix: '/api/trees/:id' })
        WHERE h.organization_id = $1 AND h.person_id = $2
        UNION ALL
        SELECT p.id, CASE WHEN p.import_id IS NULL THEN 'added' ELSE 'imported' END, '{}'::jsonb,
-              p.created_at, p.created_by, u.name, NULL, NULL
+              p.created_at, p.created_by, u.name, NULL, NULL,
+              a.api_key_id, a.api_key_name, a.api_key_prefix, COALESCE(a.client, 'web'), a.tool
        FROM persons p LEFT JOIN "user" u ON u.id = p.created_by
+       LEFT JOIN LATERAL (
+         SELECT api_key_id, api_key_name, api_key_prefix, client, tool
+         FROM audit_log
+         WHERE organization_id = $1
+           AND (
+             (action = 'person.create' AND entity_type = 'person' AND entity_id = p.id::text)
+             OR (action = 'import.create' AND entity_type = 'import'
+                 AND entity_id = p.import_id::text)
+           )
+         ORDER BY CASE WHEN action = 'person.create' THEN 0 ELSE 1 END, created_at
+         LIMIT 1
+       ) a ON true
        WHERE p.organization_id = $1 AND p.id = $2
        ORDER BY created_at DESC LIMIT 300`,
       [treeId, personId],
@@ -305,12 +354,15 @@ export const mergeRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/persons/:personId/merge', async (context) => {
     const { id: treeId, personId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
-    return merge(treeId, user!.id, personId, context.body);
+    const actor = await resolveActor(context.request);
+    const body = context.body as any;
+    return merge(context, treeId, user!.id, personId, body, actor);
   })
   .delete('/merges/:mergeId', async (context) => {
     const { id: treeId, mergeId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
-    await undoMerge(treeId, user!.id, mergeId);
+    const actor = await resolveActor(context.request);
+    await undoMerge(context, treeId, user!.id, mergeId, actor);
     return { success: true };
   })
   .get('/distinct', async (context) => {
@@ -324,13 +376,27 @@ export const mergeRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/distinct', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
     const { person_a_id: a, person_b_id: b } = (context.body ?? {}) as Record<string, string>;
     if (a === b) throw new HttpError(400, 'Choose two different people');
     await requirePeople(treeId, [a, b]);
-    await pool.query(
-      `INSERT INTO distinct_people (organization_id, person_a_id, person_b_id)
-       VALUES ($1, least($2::uuid, $3::uuid), greatest($2::uuid, $3::uuid)) ON CONFLICT DO NOTHING`,
-      [treeId, a, b],
-    );
+    await transaction(async (db) => {
+      await lockTree(db, treeId);
+      await db.query(
+        `INSERT INTO distinct_people (organization_id, person_a_id, person_b_id)
+         VALUES ($1, least($2::uuid, $3::uuid), greatest($2::uuid, $3::uuid)) ON CONFLICT DO NOTHING`,
+        [treeId, a, b],
+      );
+      const names = await personNames(db, treeId, [a, b]);
+      await auditFor(context, treeId, 'distinct.create', {
+        db,
+        actor,
+        entityType: 'person',
+        entityId: a,
+        summary: `marked ${names.get(a) ?? 'someone'} and ${names.get(b) ?? 'someone'} as different people`,
+        version: false,
+        metadata: { person_a_id: a, person_b_id: b },
+      });
+    });
     return { success: true };
   });

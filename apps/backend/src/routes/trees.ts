@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, requireTree, requireUser, str } from '../lib/access';
+import { auditFor, lockTree, resolveActor } from '../lib/audit';
 import { auth } from '../lib/auth';
 import {
   aggregateCombined,
@@ -13,7 +14,7 @@ import {
   withVisibilityLock,
 } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
-import { deleteImageUrl, deleteStoredMedia, treeMediaKeys } from '../lib/files';
+import { deleteImagesForOwner, deleteStoredMedia, treeMediaKeys } from '../lib/files';
 
 export const toTree = (o: any) => ({
   id: o.id,
@@ -114,6 +115,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   })
   .post('/', async (context) => {
     await requireUser(context);
+    const actor = await resolveActor(context.request);
     const body = (context.body ?? {}) as {
       name?: string;
       description?: string;
@@ -121,9 +123,10 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
     };
     const name = str(body.name, 200);
     if (!name) throw new HttpError(400, 'Tree name is required');
+    const description = str(body.description);
     if (body.source_tree_ids !== undefined) {
       const sourceIds = await validateCombinedSourceIds(context, body.source_tree_ids);
-      const org = await createTree(context.request.headers, name, str(body.description));
+      const org = await createTree(context.request.headers, name, description);
       try {
         await transaction(async (db) => markCombinedTree(org.id, sourceIds, db));
       } catch (err) {
@@ -135,9 +138,26 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
           .catch(() => {});
         throw err;
       }
+      await auditFor(context, org.id, 'tree.create', {
+        actor,
+        entityType: 'tree',
+        entityId: org.id,
+        summary: `created combined tree “${name}”`,
+        changes: { name: ['', name], description: ['', description], is_public: [false, false] },
+        metadata: { kind: 'combined', source_tree_ids: sourceIds },
+      });
       return treeDetail(context, org.id, 'owner');
     }
-    return toTree(await createTree(context.request.headers, name, str(body.description)));
+    const org = await createTree(context.request.headers, name, description);
+    await auditFor(context, org.id, 'tree.create', {
+      actor,
+      entityType: 'tree',
+      entityId: org.id,
+      summary: `created tree “${name}”`,
+      changes: { name: ['', name], description: ['', description], is_public: [false, false] },
+      metadata: { kind: 'standard' },
+    });
+    return toTree(org);
   })
   .get('/:id', async (context) => {
     const { role } = await requireTree(context, context.params.id, 'read');
@@ -147,12 +167,21 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   .put('/:id', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'owner');
+    const actor = await resolveActor(context.request);
     const body = context.body as {
       name?: string;
       description?: string;
       cover_image?: string;
       is_public?: boolean;
     };
+
+    const before = (
+      await pool.query(
+        `SELECT name, description, "coverImage" AS "coverImage", "isPublic" AS "isPublic"
+         FROM organization WHERE id = $1`,
+        [treeId],
+      )
+    ).rows[0];
 
     const updateData: Record<string, unknown> = {};
     if (body.name !== undefined) updateData.name = body.name.trim();
@@ -175,21 +204,50 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
     if (body.is_public !== undefined) await withVisibilityLock(apply);
     else await apply();
 
+    const changes: Record<string, unknown> = {};
+    if (updateData.name !== undefined && updateData.name !== before?.name)
+      changes.name = [before?.name ?? '', updateData.name];
+    if (updateData.description !== undefined && updateData.description !== before?.description)
+      changes.description = [before?.description ?? '', updateData.description];
+    if (updateData.coverImage !== undefined && updateData.coverImage !== before?.coverImage)
+      changes.cover_image = [before?.coverImage ?? '', updateData.coverImage];
+    if (updateData.isPublic !== undefined && updateData.isPublic !== before?.isPublic)
+      changes.is_public = [!!before?.isPublic, !!updateData.isPublic];
+    if (Object.keys(changes).length > 0) {
+      await auditFor(context, treeId, 'tree.update', {
+        actor,
+        entityType: 'tree',
+        entityId: treeId,
+        summary: 'updated tree settings',
+        changes,
+      });
+    }
+
     return treeDetail(context, treeId, 'owner');
   })
   .delete('/:id', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'owner');
+    const actor = await resolveActor(context.request);
     const mediaKeys = await treeMediaKeys(treeId);
-    const { rows } = await pool.query(`SELECT "coverImage" FROM organization WHERE id = $1`, [
+    const { rows } = await pool.query(`SELECT name, "coverImage" FROM organization WHERE id = $1`, [
       treeId,
     ]);
+    const treeName = rows[0]?.name ?? 'a tree';
     await auth.api.deleteOrganization({
       body: { organizationId: treeId },
       headers: context.request.headers,
     });
     await deleteStoredMedia(mediaKeys);
-    await deleteImageUrl(rows[0]?.coverImage, { type: 'tree', id: treeId }).catch(() => {});
+    await deleteImagesForOwner({ type: 'tree', id: treeId }).catch(() => {});
+    await auditFor(context, treeId, 'tree.delete', {
+      actor,
+      entityType: 'tree',
+      entityId: treeId,
+      summary: `deleted tree “${treeName}”`,
+      version: false,
+      metadata: { name: treeName },
+    });
     return { success: true };
   })
   .get('/:id/layout', async (context) => {
@@ -211,6 +269,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
   .put('/:id/layout', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
 
     const body = context.body as {
       layout_mode?: string;
@@ -224,13 +283,39 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       throw new HttpError(400, 'Invalid layout_mode');
     }
 
-    await pool.query(
-      `INSERT INTO tree_layouts (organization_id, layout_mode, node_positions, updated_at)
-       VALUES ($1, $2, $3, now())
-       ON CONFLICT (organization_id, layout_mode)
-       DO UPDATE SET node_positions = $3, updated_at = now()`,
-      [treeId, mode, JSON.stringify(positions)],
-    );
+    await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const previous = await db.query(
+        `SELECT layout_mode, node_positions, updated_at FROM tree_layouts
+         WHERE organization_id = $1 ORDER BY updated_at DESC`,
+        [treeId],
+      );
+      const activeMode = previous.rows[0]?.layout_mode ?? null;
+      const target = previous.rows.find((row) => row.layout_mode === mode);
+      await db.query(
+        `INSERT INTO tree_layouts (organization_id, layout_mode, node_positions, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (organization_id, layout_mode)
+         DO UPDATE SET node_positions = $3, updated_at = now()`,
+        [treeId, mode, JSON.stringify(positions)],
+      );
+      const before = target?.node_positions ?? {};
+      const changed = activeMode !== mode || JSON.stringify(before) !== JSON.stringify(positions);
+      if (changed) {
+        await auditFor(context, treeId, 'layout.update', {
+          db,
+          actor,
+          entityType: 'tree',
+          entityId: treeId,
+          summary: `saved the ${mode} layout`,
+          changes: {
+            layout_mode: [activeMode ?? '', mode],
+            nodes_moved: [Object.keys(before).length, Object.keys(positions).length],
+          },
+          metadata: { layout_mode: mode },
+        });
+      }
+    });
 
     return { layout_mode: mode, node_positions: positions };
   });

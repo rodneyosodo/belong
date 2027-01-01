@@ -1,4 +1,4 @@
-import { getSessionCached } from './auth';
+import { getSessionCached, rememberRequestSession } from './auth';
 import { pool } from './db';
 import type { Db } from './history';
 
@@ -22,14 +22,25 @@ const ALLOWED: Record<Exclude<Level, 'read'>, string[]> = {
 };
 
 export async function requireUser(context: Ctx) {
-  const session = await getSessionCached(context.request.headers);
+  const session = rememberRequestSession(
+    context.request,
+    await getSessionCached(context.request.headers),
+  );
   if (!session?.user) throw new HttpError(401, 'Unauthorized');
   return session.user;
 }
 
 /** Throws unless the caller has `level` on the tree. Public trees grant `read` to anyone. */
-export async function requireTree(context: Ctx, treeId: string, level: Level) {
-  const session = await getSessionCached(context.request.headers);
+export async function requireTree(
+  context: Ctx,
+  treeId: string,
+  level: Level,
+  options: { allowCombinedOwner?: boolean } = {},
+) {
+  const session = rememberRequestSession(
+    context.request,
+    await getSessionCached(context.request.headers),
+  );
   const { rows } = await pool.query(
     `SELECT o."isPublic", m.role,
        EXISTS (SELECT 1 FROM combined_trees c WHERE c.organization_id = o.id) AS "isCombined"
@@ -42,11 +53,14 @@ export async function requireTree(context: Ctx, treeId: string, level: Level) {
   const role: string | null = tree?.role ?? null;
 
   if (level === 'read' ? tree?.isPublic || role : role && ALLOWED[level].includes(role)) {
-    // Combined trees are live views. Their people and stories live in the source trees.
+    // Combined trees are live views. Their content lives in the source trees, though owners may
+    // still restore the combined tree's saved configuration/history.
     if (level === 'write' && tree?.isCombined) {
-      throw new HttpError(403, 'This is a combined tree. Edit its source trees instead.');
+      if (!(options.allowCombinedOwner && role === 'owner')) {
+        throw new HttpError(403, 'This is a combined tree. Edit its source trees instead.');
+      }
     }
-    return { role, user: session?.user ?? null };
+    return { role, user: session?.user ?? null, isCombined: !!tree?.isCombined };
   }
   if (!session?.user) throw new HttpError(401, 'Unauthorized');
   if (!tree || (!role && !tree.isPublic)) throw new HttpError(404, 'Tree not found');
@@ -56,7 +70,10 @@ export async function requireTree(context: Ctx, treeId: string, level: Level) {
 /** Which of these trees the caller may read, either as a member or because they are public. */
 export async function readableTreeIds(context: Ctx, ids: string[]) {
   if (ids.length === 0) return new Set<string>();
-  const session = await getSessionCached(context.request.headers);
+  const session = rememberRequestSession(
+    context.request,
+    await getSessionCached(context.request.headers),
+  );
   const { rows } = await pool.query(
     `SELECT o.id FROM organization o
      LEFT JOIN member m ON m."organizationId" = o.id AND m."userId" = $2

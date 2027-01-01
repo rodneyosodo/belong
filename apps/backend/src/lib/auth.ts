@@ -95,10 +95,38 @@ export const auth = betterAuth({
           'person_history',
           'person_merges',
           'sources',
+          'tree_revisions',
         ]) {
           await pool.query(`UPDATE ${table} SET created_by = $1 WHERE created_by = $2`, ids);
         }
         await pool.query(`UPDATE messages SET user_id = $1 WHERE user_id = $2`, ids);
+        await pool.query(`UPDATE audit_log SET actor_user_id = $1 WHERE actor_user_id = $2`, ids);
+        // Snapshots keep author ids inline, so a revision saved before signup needs the
+        // replacement account too or restoring it would lose the author.
+        const remap = (value: unknown): unknown => {
+          if (typeof value === 'string')
+            return value === anonymousUser.user.id ? newUser.user.id : value;
+          if (Array.isArray(value)) return value.map(remap);
+          if (value && typeof value === 'object') {
+            return Object.fromEntries(
+              Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+                key,
+                remap(item),
+              ]),
+            );
+          }
+          return value;
+        };
+        const revisions = await pool.query(
+          `SELECT id, snapshot FROM tree_revisions WHERE snapshot::text LIKE '%' || $1 || '%'`,
+          [anonymousUser.user.id],
+        );
+        for (const row of revisions.rows as { id: string; snapshot: unknown }[]) {
+          await pool.query(`UPDATE tree_revisions SET snapshot = $2::jsonb WHERE id = $1`, [
+            row.id,
+            JSON.stringify(remap(row.snapshot)),
+          ]);
+        }
       },
     }),
     bearer(),
@@ -190,7 +218,22 @@ export const auth = betterAuth({
   socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
 });
 
-type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
+export type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
+
+/**
+ * The session already looked up for a request. Access checks store it here so audit
+ * attribution does not validate an API key a second time (which would also consume quota).
+ */
+const requestSessions = new WeakMap<Request, Session>();
+
+export function rememberRequestSession(request: Request, session: Session) {
+  requestSessions.set(request, session);
+  return session;
+}
+
+export function rememberedRequestSession(request: Request): { known: boolean; session: Session } {
+  return { known: requestSessions.has(request), session: requestSessions.get(request) ?? null };
+}
 
 const SESSION_CACHE_TTL_MS = 15_000;
 const sessionCache = new Map<string, { session: Session; expires: number }>();

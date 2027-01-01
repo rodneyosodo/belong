@@ -9,6 +9,7 @@ import {
   CopyCheckIcon,
   DownloadIcon,
   FanIcon,
+  HistoryIcon,
   HouseIcon,
   MessageCircleIcon,
   NetworkIcon,
@@ -726,6 +727,16 @@ function FilesMenu({
           {tree.user_role === 'owner' && (
             <Link to="/tree/$id/settings" params={{ id: treeId }} className={item}>
               <SettingsIcon className="size-4 text-[#2F5D4A]" /> Settings
+            </Link>
+          )}
+          {isMember && (
+            <Link
+              to="/tree/$id/settings"
+              params={{ id: treeId }}
+              search={{ tab: 'history' }}
+              className={item}
+            >
+              <HistoryIcon className="size-4 text-[#2F5D4A]" /> History &amp; activity
             </Link>
           )}
           {onPrint && (

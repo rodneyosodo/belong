@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree } from '../lib/access';
+import { auditFor, lockTree, resolveActor } from '../lib/audit';
 import {
   aggregateCombined,
   assertSourcesPublic,
@@ -31,22 +32,40 @@ export const combinedRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .put('/sources', async (context) => {
     const treeId = context.params.id;
     await requireTree(context, treeId, 'owner');
+    const actor = await resolveActor(context.request);
     if (!(await isCombinedTree(treeId))) {
       throw new HttpError(400, 'Only combined trees have source trees');
     }
     const rawIds = (context.body as { source_tree_ids?: unknown } | undefined)?.source_tree_ids;
     await withVisibilityLock(() =>
       transaction(async (db) => {
+        await lockTree(db, treeId);
         const ids = await validateCombinedSourceIds(context, rawIds, treeId);
         await db.query(`SELECT 1 FROM combined_trees WHERE organization_id = $1 FOR UPDATE`, [
           treeId,
         ]);
+        const before = await db.query(
+          `SELECT source_tree_id FROM combined_tree_sources
+           WHERE organization_id = $1 ORDER BY position`,
+          [treeId],
+        );
         const { rows } = await db.query(
           `SELECT "isPublic" AS is_public FROM organization WHERE id = $1`,
           [treeId],
         );
         if (rows[0]?.is_public) await assertSourcesPublic(ids, db);
         await replaceCombinedSources(treeId, ids, db);
+        const previous = before.rows.map((r) => r.source_tree_id as string);
+        if (JSON.stringify(previous) !== JSON.stringify(ids)) {
+          await auditFor(context, treeId, 'combined.sources', {
+            db,
+            actor,
+            entityType: 'tree',
+            entityId: treeId,
+            summary: `updated the combined tree sources (${ids.length})`,
+            changes: { source_tree_ids: [previous, ids] },
+          });
+        }
       }),
     );
     return { success: true, sources: await treeSourceDetails(context, treeId, 'owner') };
@@ -54,6 +73,7 @@ export const combinedRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/matches', async (context) => {
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'owner');
+    const actor = await resolveActor(context.request);
     if (!(await isCombinedTree(treeId))) {
       throw new HttpError(400, 'This tree is not a combined tree');
     }
@@ -74,9 +94,16 @@ export const combinedRoutes = new Elysia({ prefix: '/api/trees/:id' })
 
     let cleared = 0;
     await transaction(async (db) => {
+      await lockTree(db, treeId);
       await db.query(`SELECT 1 FROM combined_trees WHERE organization_id = $1 FOR UPDATE`, [
         treeId,
       ]);
+      const existingRule = await db.query(
+        `SELECT relation FROM combined_person_matches
+         WHERE organization_id = $1 AND person_a_id = $2 AND person_b_id = $3`,
+        [treeId, pa, pb],
+      );
+      const previousRelation = (existingRule.rows[0]?.relation as string | undefined) ?? '';
       const sourceIds = await combinedSourceIds(treeId, db);
       const { rows } = await db.query(
         `SELECT id, organization_id FROM persons
@@ -174,6 +201,20 @@ export const combinedRoutes = new Elysia({ prefix: '/api/trees/:id' })
           );
         }
       }
+      await auditFor(context, treeId, 'combined.match', {
+        db,
+        actor,
+        entityType: 'tree',
+        entityId: treeId,
+        summary:
+          relation === 'auto'
+            ? 'cleared a manual match between two people'
+            : relation === 'same'
+              ? 'marked two people as the same person'
+              : 'marked two people as different people',
+        changes: { relation: [previousRelation, relation], cleared_rules: [0, cleared] },
+        metadata: { relation, cleared_rules: cleared },
+      });
     });
 
     const data = await aggregateCombined(context, treeId);

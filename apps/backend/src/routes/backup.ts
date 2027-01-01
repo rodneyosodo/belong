@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree, requireUser, str } from '../lib/access';
+import { auditFor, lockTree, resolveActor } from '../lib/audit';
 import { auth } from '../lib/auth';
 import { isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
@@ -69,7 +70,7 @@ const TABLES: { name: string; where: string; columns: string; refs: string[] }[]
   },
   {
     name: 'media',
-    where: `organization_id = $1 AND (person_id IS NULL
+    where: `organization_id = $1 AND deleted_at IS NULL AND (person_id IS NULL
       OR person_id IN (SELECT id FROM persons WHERE organization_id = $1 AND deleted_at IS NULL))`,
     columns:
       'id uuid, person_id uuid, memory_id uuid, name text, mime text, size integer, data text, storage_key text',
@@ -122,6 +123,7 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
   })
   .post('/restore', async (context) => {
     await requireUser(context);
+    const actor = await resolveActor(context.request);
     const backup = (context.body ?? {}) as Record<string, any>;
     if (backup.format !== FORMAT || backup.version !== 1) {
       throw new HttpError(400, 'This is not a Belong backup file');
@@ -178,6 +180,7 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
         }
       }
       await transaction(async (db) => {
+        await lockTree(db, org.id);
         for (const [i, t] of tables.entries()) {
           const columns = names(t.columns);
           const select = columns.map((c) =>
@@ -191,6 +194,14 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
               : [JSON.stringify(rowsByTable[i])],
           );
         }
+        await auditFor(context, org.id, 'backup.restore', {
+          db,
+          actor,
+          entityType: 'tree',
+          entityId: org.id,
+          summary: `restored a backup as “${org.name}”`,
+          metadata: { source_format: FORMAT, source_version: backup.version },
+        });
       });
     } catch (err) {
       await deleteStoredMedia(uploadedKeys);

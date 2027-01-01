@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 
+import type { Actor } from './audit';
+
 export type Db = Pool | PoolClient;
 export type Changes = Record<string, [unknown, unknown]>;
 
@@ -42,10 +44,15 @@ export async function recordHistory(
     action: string;
     changes?: Record<string, unknown>;
     ref?: string;
+    actor?: Actor | null;
   },
 ) {
+  const actor = entry.actor;
   await db.query(
-    `INSERT INTO person_history (organization_id, person_id, created_by, action, changes, ref) VALUES ($1, $2, $3, $4, $5, $6)`,
+    `INSERT INTO person_history (
+       organization_id, person_id, created_by, action, changes, ref,
+       api_key_id, api_key_name, api_key_prefix, client, tool
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       entry.treeId,
       entry.personId,
@@ -53,6 +60,11 @@ export async function recordHistory(
       entry.action,
       JSON.stringify(entry.changes ?? {}),
       entry.ref ?? null,
+      actor?.apiKeyId ?? null,
+      actor?.apiKeyName ?? null,
+      actor?.apiKeyPrefix ?? null,
+      actor?.client ?? 'web',
+      actor?.tool ?? null,
     ],
   );
 }
@@ -64,6 +76,7 @@ export async function recordRelationship(
   userId: string,
   action: 'connected' | 'disconnected' | 'relationship',
   changes: Record<string, unknown> = {},
+  actor?: Actor | null,
 ) {
   for (const [personId, other] of [
     [rel.person_a_id, rel.person_b_id],
@@ -75,6 +88,7 @@ export async function recordRelationship(
       personId,
       action,
       changes: { ...changes, other, type: rel.type, parent: personId === rel.person_b_id },
+      actor,
     });
   }
 }

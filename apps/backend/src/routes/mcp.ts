@@ -11,7 +11,7 @@ import type { Memory, Person, Place, Relationship, Source, Tree, TreeField } fro
 
 type Json = Record<string, any>;
 type Dispatch = (request: Request) => Promise<Response>;
-type ToolContext = { request: Request; dispatch: Dispatch };
+type ToolContext = { request: Request; dispatch: Dispatch; toolName?: string };
 type ToolHandler = (args: Json, ctx: ToolContext) => Promise<unknown> | unknown;
 type ToolDef = {
   name: string;
@@ -160,6 +160,8 @@ const apiCall = async (
     const value = ctx.request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  headers.set('x-belong-client', 'mcp');
+  if (ctx.toolName) headers.set('x-belong-tool', ctx.toolName);
   let requestBody: BodyInit | undefined;
   if (body instanceof FormData) requestBody = body;
   else if (body !== undefined) {
@@ -1048,6 +1050,108 @@ const tools: ToolDef[] = [
     async (args, ctx) => {
       const data = await treeData(ctx, needString(args, 'tree_id'));
       return timelineFor(data, optionalString(args, 'person_id'));
+    },
+  ),
+
+  tool(
+    'tree_revisions',
+    'List saved versions (revisions) of a tree, newest first, with who made each change (including API key used).',
+    {
+      type: 'object',
+      properties: {
+        tree_id: treeIdSchema,
+        query: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+      required: ['tree_id'],
+      additionalProperties: false,
+    },
+    async (args, ctx) => {
+      const params = new URLSearchParams();
+      const q = optionalString(args, 'query');
+      if (q) params.set('q', q);
+      if (typeof args.limit === 'number') params.set('limit', String(args.limit));
+      if (typeof args.offset === 'number') params.set('offset', String(args.offset));
+      const query = params.toString() ? `?${params}` : '';
+      return apiData(ctx, 'GET', treePath(needString(args, 'tree_id'), `/revisions${query}`));
+    },
+  ),
+  tool(
+    'tree_revision_get',
+    'Get one saved tree version including its full snapshot for inspection or diffing.',
+    {
+      type: 'object',
+      properties: { tree_id: treeIdSchema, revision_id: { type: 'string' } },
+      required: ['tree_id', 'revision_id'],
+      additionalProperties: false,
+    },
+    async (args, ctx) =>
+      apiData(
+        ctx,
+        'GET',
+        treePath(needString(args, 'tree_id'), `/revisions/${enc(needString(args, 'revision_id'))}`),
+      ),
+  ),
+  tool(
+    'tree_revision_restore',
+    'Restore a tree to an earlier saved version. The restore itself is recorded as a new version and audit entry.',
+    {
+      type: 'object',
+      properties: { tree_id: treeIdSchema, revision_id: { type: 'string' } },
+      required: ['tree_id', 'revision_id'],
+      additionalProperties: false,
+    },
+    async (args, ctx) =>
+      apiData(
+        ctx,
+        'POST',
+        treePath(
+          needString(args, 'tree_id'),
+          `/revisions/${enc(needString(args, 'revision_id'))}/restore`,
+        ),
+        {},
+      ),
+  ),
+  tool(
+    'tree_audit_log',
+    'List the audit trail for a tree: every action, who did it, which API key and client (web/MCP/API) was used, and what changed.',
+    {
+      type: 'object',
+      properties: {
+        tree_id: treeIdSchema,
+        action: { type: 'string' },
+        query: { type: 'string' },
+        entity_type: { type: 'string' },
+        entity_id: { type: 'string' },
+        client: { type: 'string', enum: ['web', 'mcp', 'api', 'cli'] },
+        api_key_id: { type: 'string' },
+        actor_user_id: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+      required: ['tree_id'],
+      additionalProperties: false,
+    },
+    async (args, ctx) => {
+      const params = new URLSearchParams();
+      const search = optionalString(args, 'query');
+      if (search) params.set('q', search);
+      for (const key of [
+        'action',
+        'entity_type',
+        'entity_id',
+        'client',
+        'api_key_id',
+        'actor_user_id',
+      ]) {
+        const value = optionalString(args, key);
+        if (value) params.set(key, value);
+      }
+      if (typeof args.limit === 'number') params.set('limit', String(args.limit));
+      if (typeof args.offset === 'number') params.set('offset', String(args.offset));
+      const query = params.toString() ? `?${params}` : '';
+      return apiData(ctx, 'GET', treePath(needString(args, 'tree_id'), `/audit${query}`));
     },
   ),
 
@@ -2228,7 +2332,7 @@ const handleToolCall = async (params: unknown, ctx: ToolContext) => {
     if (invalid) {
       return { isError: true, content: [{ type: 'text', text: `Invalid arguments: ${invalid}` }] };
     }
-    const result = await definition.handler(args, ctx);
+    const result = await definition.handler(args, { ...ctx, toolName: params.name });
     return toolResult(result);
   } catch (err) {
     return {

@@ -274,7 +274,7 @@ export async function aggregateCombined(context: Ctx, treeId: string) {
     ),
     pool.query(
       `SELECT id, organization_id AS tree_id, person_id, memory_id, name, mime, size, created_at
-         FROM media WHERE organization_id = ANY($1)
+         FROM media WHERE organization_id = ANY($1) AND deleted_at IS NULL
          ORDER BY array_position($1::text[], organization_id), created_at`,
       [ids],
     ),

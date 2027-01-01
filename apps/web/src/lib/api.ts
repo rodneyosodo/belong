@@ -396,7 +396,97 @@ export interface HistoryEntry {
   other_name: string | null;
   /** Set on a merge that can still be undone. */
   merge_id: string | null;
+  api_key_id?: string | null;
+  api_key_name?: string | null;
+  api_key_prefix?: string | null;
+  client?: string | null;
+  tool?: string | null;
 }
+
+export interface RevisionEntry {
+  id: string;
+  tree_id: string;
+  revision: number;
+  action: string;
+  summary: string;
+  audit_id: string | null;
+  created_at: string;
+  user_id: string | null;
+  actor_name: string;
+  api_key_id: string | null;
+  api_key_name: string | null;
+  api_key_prefix: string | null;
+  client: string;
+  tool: string | null;
+  changes: Record<string, unknown>;
+  person_count: number;
+  relationship_count: number;
+  memory_count: number;
+  media_count: number;
+}
+
+export interface AuditEntry {
+  id: string;
+  tree_id: string;
+  user_id: string | null;
+  actor_name: string;
+  actor_email: string;
+  api_key_id: string | null;
+  api_key_name: string | null;
+  api_key_prefix: string | null;
+  client: string;
+  tool: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  changes: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export const historyApi = {
+  revisions: (treeId: string, opts?: { limit?: number; offset?: number; q?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.q) params.set('q', opts.q);
+    if (opts?.limit !== undefined) params.set('limit', String(opts.limit));
+    if (opts?.offset !== undefined) params.set('offset', String(opts.offset));
+    const query = params.toString() ? `?${params}` : '';
+    return request<RevisionEntry[]>(`/api/trees/${treeId}/revisions${query}`);
+  },
+  revision: (treeId: string, revisionId: string) =>
+    request<RevisionEntry & { snapshot: Record<string, unknown> }>(
+      `/api/trees/${treeId}/revisions/${revisionId}`,
+    ),
+  restore: (treeId: string, revisionId: string) =>
+    request<{
+      success: boolean;
+      restored_revision_id: string;
+      revision_id: string | null;
+      audit_id: string;
+    }>(`/api/trees/${treeId}/revisions/${revisionId}/restore`, { method: 'POST' }),
+  audit: (
+    treeId: string,
+    opts?: {
+      action?: string;
+      q?: string;
+      entity_type?: string;
+      entity_id?: string;
+      client?: string;
+      api_key_id?: string;
+      actor_user_id?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(opts ?? {})) {
+      if (value !== undefined && value !== '') params.set(key, String(value));
+    }
+    const query = params.toString() ? `?${params}` : '';
+    return request<AuditEntry[]>(`/api/trees/${treeId}/audit${query}`);
+  },
+};
 
 export const mergeApi = {
   merge: (treeId: string, keepId: string, removeId: string, person: Partial<Person>) =>
