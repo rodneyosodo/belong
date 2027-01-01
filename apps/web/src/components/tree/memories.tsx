@@ -135,6 +135,7 @@ export function MediaTile({ media, onDelete }: { media: Media; onDelete?: () => 
             src={src}
             alt={media.name}
             loading="lazy"
+            decoding="async"
             className="aspect-square w-full rounded-lg border border-[#DAD6C9] object-cover"
           />
         </a>

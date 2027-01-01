@@ -151,6 +151,25 @@ export async function retryPendingObjectDeletions(options: StorageDeps & { limit
   }
 }
 
+/**
+ * Hard-deletes soft-deleted media older than `days` that no retained tree revision still
+ * references. Returns object-storage keys so their bytes can be removed as well.
+ */
+export async function purgeDeletedMedia(db: Db = pool, days = 30) {
+  const { rows } = await db.query(
+    `DELETE FROM media m
+     WHERE m.deleted_at < now() - make_interval(days => $1)
+       AND NOT EXISTS (
+         SELECT 1 FROM tree_revisions r
+         WHERE r.organization_id = m.organization_id
+           AND r.snapshot->'media' @> jsonb_build_array(jsonb_build_object('id', m.id::text))
+       )
+     RETURNING m.storage_key`,
+    [Math.max(1, Math.floor(days))],
+  );
+  return rows.map((row) => row.storage_key as string | null).filter((key): key is string => !!key);
+}
+
 export async function treeMediaKeys(treeId: string) {
   const { rows } = await pool.query(
     `SELECT storage_key FROM media WHERE organization_id = $1 AND storage_key IS NOT NULL`,

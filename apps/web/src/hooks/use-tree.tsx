@@ -12,7 +12,6 @@ import { toast } from 'sonner';
 import { useHistory, type HistoryEntry } from '@/hooks/use-history';
 import {
   combinedApi,
-  fieldApi,
   layoutApi,
   mediaApi,
   memoryApi,
@@ -111,47 +110,18 @@ function useTreeState(treeId: string) {
   }, []);
 
   const load = useCallback(async () => {
-    const tree = await treeApi.get(treeId, { stats: false });
-    if (tree.kind === 'combined') {
-      const combined = await combinedApi.get(treeId);
-      const next = {
-        tree: combined.tree,
-        persons: combined.persons,
-        relationships: combined.relationships,
-        memories: combined.memories,
-        places: combined.places,
-        media: combined.media,
-        fields: combined.fields,
-        sources: combined.sources,
-        mode: combined.layout.layout_mode,
-        saved: combined.layout.layouts.FREE ?? {},
-      };
-      dataRef.current = next;
-      setData(next);
-      return;
-    }
-    const [persons, relationships, memories, places, media, fields, sources, layout] =
-      await Promise.all([
-        personApi.list(treeId),
-        relationshipApi.list(treeId),
-        memoryApi.list(treeId),
-        placeApi.list(treeId),
-        mediaApi.list(treeId),
-        fieldApi.list(treeId),
-        sourceApi.list(treeId),
-        layoutApi.get(treeId),
-      ]);
+    const bundle = await treeApi.bootstrap(treeId);
     const next = {
-      tree,
-      persons,
-      relationships,
-      memories,
-      places,
-      media,
-      fields,
-      sources,
-      mode: layout.layout_mode,
-      saved: layout.layouts.FREE ?? {},
+      tree: bundle.tree,
+      persons: bundle.persons,
+      relationships: bundle.relationships,
+      memories: bundle.memories,
+      places: bundle.places,
+      media: bundle.media,
+      fields: bundle.fields,
+      sources: bundle.sources,
+      mode: bundle.layout.layout_mode,
+      saved: bundle.layout.layouts.FREE ?? {},
     };
     dataRef.current = next;
     setData(next);
@@ -166,33 +136,19 @@ function useTreeState(treeId: string) {
 
   const refreshPeople = useCallback(async () => {
     const seq = ++refreshRef.current;
-    if (dataRef.current?.tree.kind === 'combined') {
-      const combined = await combinedApi.get(treeId);
-      if (seq !== refreshRef.current) return;
-      merge(() => ({
-        tree: combined.tree,
-        persons: combined.persons,
-        relationships: combined.relationships,
-        memories: combined.memories,
-        places: combined.places,
-        media: combined.media,
-        fields: combined.fields,
-        sources: combined.sources,
-      }));
-      window.dispatchEvent(new Event('trees-changed'));
-      return;
-    }
-    const [persons, relationships, memories, places, media, fields, sources] = await Promise.all([
-      personApi.list(treeId),
-      relationshipApi.list(treeId),
-      memoryApi.list(treeId),
-      placeApi.list(treeId),
-      mediaApi.list(treeId),
-      fieldApi.list(treeId),
-      sourceApi.list(treeId),
-    ]);
+    const combined = dataRef.current?.tree.kind === 'combined';
+    const bundle = await treeApi.bootstrap(treeId);
     if (seq !== refreshRef.current) return;
-    merge(() => ({ persons, relationships, memories, places, media, fields, sources }));
+    merge(() => ({
+      ...(combined ? { tree: bundle.tree } : {}),
+      persons: bundle.persons,
+      relationships: bundle.relationships,
+      memories: bundle.memories,
+      places: bundle.places,
+      media: bundle.media,
+      fields: bundle.fields,
+      sources: bundle.sources,
+    }));
     window.dispatchEvent(new Event('trees-changed'));
   }, [treeId, merge]);
 

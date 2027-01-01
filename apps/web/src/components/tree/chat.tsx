@@ -11,34 +11,7 @@ import { Empty, IconButton, inputClass, panelClass, Segments } from './ui';
 import { Updates } from './updates';
 
 const EMOJI = ['❤️', '👍', '😂', '😮', '😢'];
-const POLL_MS = 8000;
-
-const seenKey = (treeId: string) => `belong-seen-${treeId}`;
-
-/** Whether relatives wrote or added something since this browser last had the panel open. */
-export function useUnread(open: boolean) {
-  const { treeId, isMember } = useTree();
-  const me = useSession().data?.user.id;
-  const [unread, setUnread] = useState(false);
-  useEffect(() => {
-    if (!isMember || !me) return;
-    if (open) {
-      setUnread(false);
-      return () => localStorage.setItem(seenKey(treeId), new Date().toISOString());
-    }
-    const check = async () => {
-      if (document.hidden) return;
-      const [messages, updates] = await Promise.all([messageApi.list(treeId), updatesApi(treeId)]);
-      const seen = localStorage.getItem(seenKey(treeId)) ?? '';
-      setUnread([...messages, ...updates].some((x) => x.user_id !== me && x.created_at > seen));
-    };
-    const run = () => void check().catch(() => {});
-    run();
-    document.addEventListener('visibilitychange', run);
-    return () => document.removeEventListener('visibilitychange', run);
-  }, [open, treeId, isMember, me]);
-  return unread;
-}
+const POLL_MS = 15_000;
 
 export function Chat({
   floating,
@@ -59,12 +32,25 @@ export function Chat({
   const [draft, setDraft] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const lastLoaded = useRef({ messages: '', updates: '' });
 
-  const load = useCallback(
-    () =>
-      Promise.all([messageApi.list(treeId).then(setMessages), updatesApi(treeId).then(setUpdates)]),
-    [treeId],
-  );
+  const load = useCallback(async () => {
+    const [nextMessages, nextUpdates] = await Promise.all([
+      messageApi.list(treeId),
+      updatesApi(treeId),
+    ]);
+    // Polls usually hit the browser's 304 cache; skip re-rendering when nothing changed.
+    const messagesKey = JSON.stringify(nextMessages);
+    const updatesKey = JSON.stringify(nextUpdates);
+    if (messagesKey !== lastLoaded.current.messages) {
+      lastLoaded.current.messages = messagesKey;
+      setMessages(nextMessages);
+    }
+    if (updatesKey !== lastLoaded.current.updates) {
+      lastLoaded.current.updates = updatesKey;
+      setUpdates(nextUpdates);
+    }
+  }, [treeId]);
   useEffect(() => {
     load().catch((err) => toast.error(errorText(err)));
     treeMembersApi(treeId)

@@ -15,6 +15,9 @@ import {
 } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 import { deleteImagesForOwner, deleteStoredMedia, treeMediaKeys } from '../lib/files';
+import { listTreeFields, listTreeSources } from './extras';
+import { listTreeMedia, listTreeMemories, listTreePlaces } from './family';
+import { listTreePersons, listTreeRelationships } from './persons';
 
 export const toTree = (o: any) => ({
   id: o.id,
@@ -57,6 +60,18 @@ export function withCombinedStats(tree: any, data: { persons: any[]; memories: a
     ...data.memories.map((m) => m.updated_at),
   );
   return tree;
+}
+
+export async function treeLayout(treeId: string) {
+  const { rows } = await pool.query(
+    `SELECT layout_mode, node_positions FROM tree_layouts WHERE organization_id = $1 ORDER BY updated_at DESC`,
+    [treeId],
+  );
+  return {
+    layout_mode: rows[0]?.layout_mode ?? 'TB',
+    node_positions: rows[0]?.node_positions ?? {},
+    layouts: Object.fromEntries(rows.map((r) => [r.layout_mode, r.node_positions])),
+  };
 }
 
 export async function treeDetail(
@@ -159,6 +174,30 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
     });
     return toTree(org);
   })
+  .get('/:id/bootstrap', async (context) => {
+    const treeId = context.params.id;
+    const { role } = await requireTree(context, treeId, 'read');
+    if (await isCombinedTree(treeId)) {
+      const [tree, data] = await Promise.all([
+        treeDetail(context, treeId, role, false),
+        aggregateCombined(context, treeId),
+      ]);
+      return { tree: withCombinedStats(tree, data), ...data };
+    }
+    const [tree, persons, relationships, memories, places, media, fields, sources, layout] =
+      await Promise.all([
+        treeDetail(context, treeId, role, false),
+        listTreePersons(treeId),
+        listTreeRelationships(treeId),
+        listTreeMemories(treeId),
+        listTreePlaces(treeId),
+        listTreeMedia(treeId),
+        listTreeFields(treeId),
+        listTreeSources(treeId),
+        treeLayout(treeId),
+      ]);
+    return { tree, persons, relationships, memories, places, media, fields, sources, layout };
+  })
   .get('/:id', async (context) => {
     const { role } = await requireTree(context, context.params.id, 'read');
     const stats = new URL(context.request.url).searchParams.get('stats') !== '0';
@@ -256,15 +295,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
     if (await isCombinedTree(treeId)) {
       return { layout_mode: 'TB', node_positions: {}, layouts: {} };
     }
-    const { rows } = await pool.query(
-      `SELECT layout_mode, node_positions FROM tree_layouts WHERE organization_id = $1 ORDER BY updated_at DESC`,
-      [treeId],
-    );
-    return {
-      layout_mode: rows[0]?.layout_mode ?? 'TB',
-      node_positions: rows[0]?.node_positions ?? {},
-      layouts: Object.fromEntries(rows.map((r) => [r.layout_mode, r.node_positions])),
-    };
+    return treeLayout(treeId);
   })
   .put('/:id/layout', async (context) => {
     const treeId = context.params.id;

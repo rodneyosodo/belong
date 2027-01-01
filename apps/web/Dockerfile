@@ -42,18 +42,48 @@ server {
     root   /usr/share/nginx/html;
     index  index.html;
 
+    # Text assets are pre-compressed at build time (.gz) and gzip is a fallback for fonts,
+    # so first visits and slow 3G connections transfer a fraction of the bytes.
+    gzip on;
+    gzip_static on;
+    gzip_vary on;
+    gzip_comp_level 6;
+    gzip_min_length 1024;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/javascript application/javascript application/json application/xml application/manifest+json image/svg+xml font/ttf font/otf application/font-ttf application/font-otf;
+
     location / {
         try_files $uri $uri/ /index.html;
     }
 
-    location /env.js {
+    location = /index.html {
         add_header Cache-Control "no-cache";
+    }
+
+    location = /env.js {
+        add_header Cache-Control "no-cache";
+    }
+
+    location ^~ /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    location ^~ /fonts/ {
+        add_header Cache-Control "public, max-age=2592000";
+        try_files $uri =404;
+    }
+
+    location ~* \.(?:png|svg|ico|webmanifest)$ {
+        add_header Cache-Control "public, max-age=604800";
+        try_files $uri =404;
     }
 
     location = / {
         if ($request_method = POST) {
             return 418;
         }
+        add_header Cache-Control "no-cache";
         try_files /index.html =404;
     }
 

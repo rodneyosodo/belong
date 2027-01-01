@@ -70,17 +70,38 @@ async function setResidences(db: Db, placeId: string, residences: Residence[]) {
 const oneWith = async (db: Db, query: string, id: string) =>
   (await db.query(`${query} WHERE ${query === PLACE_QUERY ? 'p' : 'm'}.id = $1`, [id])).rows[0];
 
+export async function listTreeMemories(treeId: string) {
+  const { rows } = await pool.query(
+    `${MEMORY_QUERY} WHERE m.organization_id = $1 ORDER BY m.created_at`,
+    [treeId],
+  );
+  return rows;
+}
+
+export async function listTreePlaces(treeId: string) {
+  const { rows } = await pool.query(
+    `${PLACE_QUERY} WHERE p.organization_id = $1 ORDER BY p.created_at`,
+    [treeId],
+  );
+  return rows;
+}
+
+export async function listTreeMedia(treeId: string) {
+  const { rows } = await pool.query(
+    `SELECT ${MEDIA_COLUMNS} FROM media
+     WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at`,
+    [treeId],
+  );
+  return rows;
+}
+
 export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/memories', async (context) => {
     await requireTree(context, context.params.id, 'read');
     if (await isCombinedTree(context.params.id)) {
       return (await aggregateCombined(context, context.params.id)).memories;
     }
-    const { rows } = await pool.query(
-      `${MEMORY_QUERY} WHERE m.organization_id = $1 ORDER BY m.created_at`,
-      [context.params.id],
-    );
-    return rows;
+    return listTreeMemories(context.params.id);
   })
   .post('/memories', async (context) => {
     const treeId = context.params.id;
@@ -214,11 +235,7 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
     if (await isCombinedTree(context.params.id)) {
       return (await aggregateCombined(context, context.params.id)).places;
     }
-    const { rows } = await pool.query(
-      `${PLACE_QUERY} WHERE p.organization_id = $1 ORDER BY p.created_at`,
-      [context.params.id],
-    );
-    return rows;
+    return listTreePlaces(context.params.id);
   })
   .post('/places', async (context) => {
     const treeId = context.params.id;
@@ -338,12 +355,7 @@ export const familyRoutes = new Elysia({ prefix: '/api/trees/:id' })
     if (await isCombinedTree(context.params.id)) {
       return (await aggregateCombined(context, context.params.id)).media;
     }
-    const { rows } = await pool.query(
-      `SELECT ${MEDIA_COLUMNS} FROM media
-       WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at`,
-      [context.params.id],
-    );
-    return rows;
+    return listTreeMedia(context.params.id);
   })
   .post('/media', async (context) => {
     const treeId = context.params.id;

@@ -385,7 +385,7 @@ export function Canvas({
         deleteKeyCode={null}
         minZoom={MIN_ZOOM}
         maxZoom={2}
-        onlyRenderVisibleElements={nodes.length > 300}
+        onlyRenderVisibleElements={nodes.length > (isPhone() ? 60 : 120)}
         fitView
         fitViewOptions={{ padding: 0.15, maxZoom: 1.1 }}
         proOptions={{ hideAttribution: true }}

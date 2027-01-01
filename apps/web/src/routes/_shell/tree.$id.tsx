@@ -21,24 +21,14 @@ import {
   UserPlusIcon,
   UsersIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { InviteDialog } from '@/components/invite';
 import { Canvas, centerCard } from '@/components/tree/canvas';
-import { Chat, useUnread } from '@/components/tree/chat';
 import { LineMenu, Menu, type MenuRequest } from '@/components/tree/context-menu';
-import { DuplicatesDialog } from '@/components/tree/duplicates';
-import { FamilyBook } from '@/components/tree/family-book';
-import { FanChart } from '@/components/tree/fan-chart';
-import { Inspector } from '@/components/tree/inspector';
-import { Stories } from '@/components/tree/memories';
 import type { CardActions, Point } from '@/components/tree/person-card';
-import { PhotoCrop } from '@/components/tree/photo-crop';
-import { Places } from '@/components/tree/places';
-import { PrintStudio } from '@/components/tree/print-studio';
 import { QuickStart } from '@/components/tree/quick-start';
-import { RelativeDialog, type RelativeRequest } from '@/components/tree/relative-dialog';
+import type { RelativeRequest } from '@/components/tree/relative-dialog';
 import { SaveBadge } from '@/components/tree/save-badge';
 import {
   BAR,
@@ -49,6 +39,7 @@ import {
   SoftButton,
 } from '@/components/tree/ui';
 import { errorText, TreeProvider, useTree } from '@/hooks/use-tree';
+import { useUnread } from '@/hooks/use-unread';
 import { backupApi, mediaApi, treeApi, type Person } from '@/lib/api';
 import { copyText, isPhone } from '@/lib/device';
 import { isPet, nameOf } from '@/lib/family';
@@ -65,6 +56,47 @@ const VIEWS = {
 type View = keyof typeof VIEWS;
 
 type Search = { view?: View; person?: string };
+
+// Heavy, on-demand panels stay out of the first bundle so a tree opens quickly on 3G.
+const Chat = lazy(() => import('@/components/tree/chat').then((m) => ({ default: m.Chat })));
+const DuplicatesDialog = lazy(() =>
+  import('@/components/tree/duplicates').then((m) => ({ default: m.DuplicatesDialog })),
+);
+const FamilyBook = lazy(() =>
+  import('@/components/tree/family-book').then((m) => ({ default: m.FamilyBook })),
+);
+const FanChart = lazy(() =>
+  import('@/components/tree/fan-chart').then((m) => ({ default: m.FanChart })),
+);
+const Inspector = lazy(() =>
+  import('@/components/tree/inspector').then((m) => ({ default: m.Inspector })),
+);
+const InviteDialog = lazy(() =>
+  import('@/components/invite').then((m) => ({ default: m.InviteDialog })),
+);
+const Stories = lazy(() =>
+  import('@/components/tree/memories').then((m) => ({ default: m.Stories })),
+);
+const PhotoCrop = lazy(() =>
+  import('@/components/tree/photo-crop').then((m) => ({ default: m.PhotoCrop })),
+);
+const Places = lazy(() => import('@/components/tree/places').then((m) => ({ default: m.Places })));
+const PrintStudio = lazy(() =>
+  import('@/components/tree/print-studio').then((m) => ({ default: m.PrintStudio })),
+);
+const RelativeDialog = lazy(() =>
+  import('@/components/tree/relative-dialog').then((m) => ({ default: m.RelativeDialog })),
+);
+
+function ViewLoading() {
+  return (
+    <div className="flex h-full items-center justify-center gap-10" aria-label="Loading">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-44 w-40 rounded-2xl" />
+      ))}
+    </div>
+  );
+}
 
 export const Route = createFileRoute('/_shell/tree/$id')({
   validateSearch: (search: Record<string, unknown>): Search => ({
@@ -485,60 +517,72 @@ function TreePage() {
               onLine={(lineId, at) => setLine({ id: lineId, at })}
             />
           ) : view === 'fan' ? (
-            <FanChart root={person?.id ?? null} onPerson={select} />
+            <Suspense fallback={<ViewLoading />}>
+              <FanChart root={person?.id ?? null} onPerson={select} />
+            </Suspense>
           ) : view === 'stories' ? (
-            <Stories onPerson={select} />
+            <Suspense fallback={<ViewLoading />}>
+              <Stories onPerson={select} />
+            </Suspense>
           ) : (
-            <Places onPerson={select} />
+            <Suspense fallback={<ViewLoading />}>
+              <Places onPerson={select} />
+            </Suspense>
           )}
         </main>
         {person && !chat && (
-          <Inspector
-            person={person}
-            onClose={() => select(null)}
-            onSelect={select}
-            onLocate={() => locate(person.id)}
-            onAdd={(p, side) => setAdding({ person: p, side })}
-            onMerge={() => setDuplicates({ person })}
-            onPhoto={(file) => setPhoto({ person, file })}
-            floating={canvas}
-            focusName={isPhone() && naming === person.id}
-            onNameFocused={stopNaming}
-          />
+          <Suspense fallback={null}>
+            <Inspector
+              person={person}
+              onClose={() => select(null)}
+              onSelect={select}
+              onLocate={() => locate(person.id)}
+              onAdd={(p, side) => setAdding({ person: p, side })}
+              onMerge={() => setDuplicates({ person })}
+              onPhoto={(file) => setPhoto({ person, file })}
+              floating={canvas}
+              focusName={isPhone() && naming === person.id}
+              onNameFocused={stopNaming}
+            />
+          </Suspense>
         )}
         {chat && (
-          <Chat
-            floating={canvas}
-            onClose={() => setChat(false)}
-            onOpen={async ({ kind, target, names }) => {
-              if (kind === 'removed') {
-                if (canEdit && confirm(`Bring ${names[0] || 'this person'} back to the tree?`)) {
-                  if (await state.restorePerson(target)) toast.success('Back on the tree');
+          <Suspense fallback={null}>
+            <Chat
+              floating={canvas}
+              onClose={() => setChat(false)}
+              onOpen={async ({ kind, target, names }) => {
+                if (kind === 'removed') {
+                  if (canEdit && confirm(`Bring ${names[0] || 'this person'} back to the tree?`)) {
+                    if (await state.restorePerson(target)) toast.success('Back on the tree');
+                  }
+                  return;
                 }
-                return;
-              }
-              setChat(false);
-              if (kind === 'memory') go({ view: 'stories' });
-              else if (kind === 'place') go({ view: 'places' });
-              else {
-                select(target);
-                locate(target);
-              }
-            }}
-          />
+                setChat(false);
+                if (kind === 'memory') go({ view: 'stories' });
+                else if (kind === 'place') go({ view: 'places' });
+                else {
+                  select(target);
+                  locate(target);
+                }
+              }}
+            />
+          </Suspense>
         )}
       </div>
 
       {adding && (
-        <RelativeDialog
-          request={adding}
-          onClose={() => setAdding(null)}
-          onAdded={(added) => {
-            setAdding(null);
-            select(added);
-            setJustAdded(added);
-          }}
-        />
+        <Suspense fallback={null}>
+          <RelativeDialog
+            request={adding}
+            onClose={() => setAdding(null)}
+            onAdded={(added) => {
+              setAdding(null);
+              select(added);
+              setJustAdded(added);
+            }}
+          />
+        </Suspense>
       )}
       {menu && <Menu {...menu} onClose={closeMenu} />}
       {line && relationship && (
@@ -563,35 +607,49 @@ function TreePage() {
         />
       )}
       {photo && (
-        <PhotoCrop
-          file={photo.file}
-          onClose={closePhoto}
-          onDone={async (file) => {
-            const uploaded = await mediaApi.upload(id, file, { person_id: photo.person.id });
-            await updatePerson(photo.person.id, { avatar_url: `/api/media/${uploaded.id}` });
-            await state.refreshMemories();
-          }}
-        />
+        <Suspense fallback={null}>
+          <PhotoCrop
+            file={photo.file}
+            onClose={closePhoto}
+            onDone={async (file) => {
+              const uploaded = await mediaApi.upload(id, file, { person_id: photo.person.id });
+              await updatePerson(photo.person.id, { avatar_url: `/api/media/${uploaded.id}` });
+              await state.refreshMemories();
+            }}
+          />
+        </Suspense>
       )}
       {duplicates && (
-        <DuplicatesDialog
-          person={duplicates.person}
-          onClose={closeDuplicates}
-          onMerged={(id) => {
-            // Working through a list stays open; a merge from someone's profile is done.
-            if (duplicates.person) closeDuplicates();
-            select(id);
-            toast.success('Merged into one person', {
-              action: { label: 'Undo', onClick: () => undo() },
-            });
-          }}
-        />
+        <Suspense fallback={null}>
+          <DuplicatesDialog
+            person={duplicates.person}
+            onClose={closeDuplicates}
+            onMerged={(id) => {
+              // Working through a list stays open; a merge from someone's profile is done.
+              if (duplicates.person) closeDuplicates();
+              select(id);
+              toast.success('Merged into one person', {
+                action: { label: 'Undo', onClick: () => undo() },
+              });
+            }}
+          />
+        </Suspense>
       )}
       {inviting && tree && (
-        <InviteDialog treeId={id} treeName={tree.name} onClose={() => setInviting(false)} />
+        <Suspense fallback={null}>
+          <InviteDialog treeId={id} treeName={tree.name} onClose={() => setInviting(false)} />
+        </Suspense>
       )}
-      {printing && <PrintStudio onClose={closePrint} />}
-      {booking && <FamilyBook onClose={closeBook} />}
+      {printing && (
+        <Suspense fallback={null}>
+          <PrintStudio onClose={closePrint} />
+        </Suspense>
+      )}
+      {booking && (
+        <Suspense fallback={null}>
+          <FamilyBook onClose={closeBook} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -40,11 +40,15 @@ async function send<T>(path: string, options?: RequestInit): Promise<T> {
   if (!isForm && payload != null && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const res = await fetch(`${env.BELONG_BACKEND_URL}${path}`, {
+  const method = (options?.method ?? 'GET').toUpperCase();
+  const init: RequestInit = {
     credentials: 'include',
     ...options,
     headers,
-  });
+  };
+  // Revalidate with the ETag the server sent; unchanged trees come back as an empty 304.
+  if (method === 'GET' && !init.cache) init.cache = 'no-cache';
+  const res = await fetch(`${env.BELONG_BACKEND_URL}${path}`, init);
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ error: 'Request failed' }));
@@ -62,6 +66,9 @@ export const treeApi = {
 
   get: (id: string, opts?: { stats?: boolean }) =>
     request<Tree>(`/api/trees/${id}${opts?.stats === false ? '?stats=0' : ''}`),
+
+  /** Everything the tree view needs in one compressed response and one round trip. */
+  bootstrap: (id: string) => request<TreeBootstrap>(`/api/trees/${id}/bootstrap`),
 
   create: (data: { name: string; description?: string; source_tree_ids?: string[] }) =>
     request<Tree>('/api/trees', {
@@ -186,6 +193,18 @@ export interface TreeLayout {
   layout_mode: 'TB' | 'LR' | 'FREE';
   node_positions: Record<string, { x: number; y: number }>;
   layouts: Record<string, Record<string, { x: number; y: number }>>;
+}
+
+export interface TreeBootstrap {
+  tree: Tree;
+  persons: Person[];
+  relationships: Relationship[];
+  memories: Memory[];
+  places: Place[];
+  media: Media[];
+  fields: TreeField[];
+  sources: Source[];
+  layout: TreeLayout;
 }
 
 export interface CombinedData {

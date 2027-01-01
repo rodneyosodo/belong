@@ -18,6 +18,7 @@ import {
 } from './lib/combined';
 import { pool } from './lib/db';
 import { deleteImageUrl, readImage, saveImage } from './lib/files';
+import { optimizeResponse } from './lib/http';
 import { isUploadImageMime, normalizeImageMime, prepareUploadImage } from './lib/images';
 import { backupRoutes } from './routes/backup';
 import { collabRoutes, joinRoutes } from './routes/collab';
@@ -382,6 +383,10 @@ async function processedImage(body: unknown, maxDimension: number, quality: numb
 }
 
 const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
+  .onAfterHandle({ as: 'global' }, async (context) => {
+    const optimized = await optimizeResponse(context.request, context.response, context.set);
+    if (optimized) return optimized;
+  })
   .onError({ as: 'global' }, ({ error, code, set }) => {
     const { status, statusCode } = error as { status?: unknown; statusCode?: number };
     // better-auth's APIError carries its numeric code in statusCode.

@@ -257,6 +257,25 @@ const uuidParam = (id: string) => {
   return id;
 };
 
+export async function listTreePersons(treeId: string) {
+  const { rows } = await pool.query(
+    `SELECT * FROM persons WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`,
+    [treeId],
+  );
+  return rows.map(toPerson);
+}
+
+export async function listTreeRelationships(treeId: string) {
+  const { rows } = await pool.query(
+    `SELECT r.* FROM relationships r
+     JOIN persons a ON a.id = r.person_a_id AND a.deleted_at IS NULL
+     JOIN persons b ON b.id = r.person_b_id AND b.deleted_at IS NULL
+     WHERE r.organization_id = $1 AND r.deleted_at IS NULL ORDER BY r.created_at, r.id`,
+    [treeId],
+  );
+  return rows.map(toRelationship);
+}
+
 export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .get('/persons', async (context) => {
     const treeId = context.params.id;
@@ -264,11 +283,7 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
     if (await isCombinedTree(treeId)) {
       return (await aggregateCombined(context, treeId)).persons;
     }
-    const { rows } = await pool.query(
-      `SELECT * FROM persons WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`,
-      [treeId],
-    );
-    return rows.map(toPerson);
+    return listTreePersons(treeId);
   })
   .post('/persons', async (context) => {
     const treeId = context.params.id;
@@ -529,14 +544,7 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
     if (await isCombinedTree(treeId)) {
       return (await aggregateCombined(context, treeId)).relationships;
     }
-    const { rows } = await pool.query(
-      `SELECT r.* FROM relationships r
-       JOIN persons a ON a.id = r.person_a_id AND a.deleted_at IS NULL
-       JOIN persons b ON b.id = r.person_b_id AND b.deleted_at IS NULL
-       WHERE r.organization_id = $1 AND r.deleted_at IS NULL ORDER BY r.created_at, r.id`,
-      [treeId],
-    );
-    return rows.map(toRelationship);
+    return listTreeRelationships(treeId);
   })
   .post('/relationships', async (context) => {
     const treeId = context.params.id;

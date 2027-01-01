@@ -75,9 +75,18 @@ BELONG_S3_REGION=us-east-1
 
 Without those variables, media and images keep working in Postgres as before. Existing files in Postgres remain readable after enabling S3; new uploads go to the bucket.
 
-Version history keeps the newest 200 snapshots per tree by default (set `BELONG_MAX_TREE_REVISIONS` to change it). Deleted media rows are kept as tombstones with their bytes so an older revision can bring them back, and the full audit log is kept independent of the current tree content.
+Version history keeps the newest 200 snapshots per tree by default (set `BELONG_MAX_TREE_REVISIONS` to change it). Deleted media rows are kept as tombstones with their bytes so an older revision can bring them back; tombstones older than 30 days that no retained revision references are purged automatically to keep disk use down. The full audit log is kept independent of the current tree content.
 
 Uploaded photos are resized and compressed to WebP on the server with Bun's built-in image pipeline: story/photo files are capped at 2048px, cover images at 1600px and avatars at 512px. Animated GIFs and formats the server cannot decode are left as uploaded. This keeps photos and thumbnails light for the web and applies to uploads from the UI, REST API and MCP tools alike.
+
+## Low-resource and slow-network use
+
+Belong is tuned to run on small servers and open comfortably on 3G:
+
+- **Small payloads** — JSON and text API responses are gzip-compressed and get weak ETags. Browsers revalidate unchanged GET responses with an empty `304`, including chat polling.
+- **One request per tree** — the tree view loads everything through `GET /api/trees/:id/bootstrap` instead of nine separate requests, and counts/indexes keep the queries fast.
+- **Light frontend** — static assets are pre-compressed (`.gz`), hashed files are cached immutably, and heavy panels (book, print studio, inspector, stories, places, fan chart, chat, dialogs) are loaded only when opened.
+- **Bounded memory and disk** — object uploads and image decoding are capped, image optimization runs on upload, the Postgres pool is configurable with `BELONG_DB_POOL_MAX` (default 10, idle connections close after 30s), and expired tombstones are purged on startup and every 6 hours.
 
 ## Quick Start (Docker)
 

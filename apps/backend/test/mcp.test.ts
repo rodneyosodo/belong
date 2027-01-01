@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { gunzipSync } from 'node:zlib';
 
 import { app } from '../src/app';
 import { auth, getSessionCached, sessionCacheKey } from '../src/lib/auth';
@@ -69,6 +70,22 @@ describe('MCP protocol', () => {
     ]) {
       expect(names).toContain(expected);
     }
+  });
+
+  test('large responses are gzipped for slow connections', async () => {
+    const response = await app.handle(
+      new Request('http://localhost/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'accept-encoding': 'gzip' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 99, method: 'tools/list' }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-encoding')).toBe('gzip');
+    expect(response.headers.get('vary')).toContain('Accept-Encoding');
+    const raw = gunzipSync(new Uint8Array(await response.arrayBuffer())).toString('utf8');
+    const body = JSON.parse(raw);
+    expect(body.result.tools.length).toBeGreaterThanOrEqual(90);
   });
 
   test('notifications are accepted without a response body', async () => {

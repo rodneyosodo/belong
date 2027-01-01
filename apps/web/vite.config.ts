@@ -1,4 +1,6 @@
-import path from 'path';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
@@ -21,10 +23,38 @@ function mcpRootAlias(): Plugin {
   };
 }
 
+const TEXT_ASSET = /\.(?:js|css|html|svg|json)$/i;
+
+function gzipAssets(): Plugin {
+  return {
+    name: 'belong-gzip-assets',
+    apply: 'build',
+    closeBundle() {
+      const root = path.resolve(__dirname, 'dist');
+      const visit = (dir: string) => {
+        for (const entry of readdirSync(dir)) {
+          const file = path.join(dir, entry);
+          if (statSync(file).isDirectory()) {
+            visit(file);
+            continue;
+          }
+          if (!TEXT_ASSET.test(file)) continue;
+          const bytes = readFileSync(file);
+          if (bytes.length < 1024) continue;
+          const compressed = gzipSync(bytes, { level: 6 });
+          if (compressed.length < bytes.length) writeFileSync(`${file}.gz`, compressed);
+        }
+      };
+      visit(root);
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     mcpRootAlias(),
+    gzipAssets(),
     tanstackRouter({
       target: 'react',
       autoCodeSplitting: true,

@@ -241,6 +241,8 @@ export function Portrait({
         src={mediaUrl(person.avatar_url)}
         alt=""
         draggable={false}
+        loading="lazy"
+        decoding="async"
         className={cn('shrink-0 rounded-full border object-cover', className)}
         style={{ borderColor: accent }}
       />
