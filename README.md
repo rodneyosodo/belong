@@ -17,6 +17,7 @@ A self-hosted family tree application. Build, visualize, and share your family t
 - **Import** — GEDCOM 5.5.1 and 7.0, choosing who to bring in, matching people already on the tree, with undo
 - **Duplicates** — finds people entered twice, compares them side by side and merges them without losing anything; every merge can be undone
 - **Change history** — who changed what on each person, with earlier values one click away
+- **Version history and audit** — every change to a tree saves a restorable version and an audit entry showing who did it, the client (web, MCP or API) and the API key used; restore any earlier version without losing newer versions, and open **Settings → History & activity** to browse or filter the trail
 - **Invitations** — send a link or an email that lets relatives contribute, or only look
 - **Phones** — every screen works by touch, and Belong can be added to the home screen
 - **Print and export** — PDF on A4 up to A0 or tiled over many sheets, PNG, SVG, GEDCOM, and a full backup with photos that can be restored on any server
@@ -27,12 +28,12 @@ A self-hosted family tree application. Build, visualize, and share your family t
 
 ## MCP server
 
-Belong exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so an agent can do everything the UI can do: create and manage trees, people, relationships, memories, places, media, custom fields, sources, family chat, members and invitations, plus GEDCOM import/export and full backups with photos.
+Belong exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so an agent can do everything the UI can do: create and manage trees, people, relationships, memories, places, media, custom fields, sources, family chat, members and invitations, plus GEDCOM import/export, full backups with photos, restorable tree versions and the audit log. Actions taken through MCP or an API key are annotated in history with the key name and tool used.
 
 - **Endpoint:** `http://localhost:5091/mcp` (the web port proxies `/mcp` to the backend; POSTing JSON-RPC to the site root `http://localhost:5091/` works too). It is also reachable directly at `http://localhost:5090/mcp`.
 - **Transport:** stateless Streamable HTTP (JSON-RPC 2.0 over `POST`). No session id is required.
 - **Authentication:** use a Better Auth **API key** (`belong_…`). Sign in once with `auth_sign_in`, `auth_sign_up` or `auth_guest`, call `api_key_create` to get a long-lived, revocable key, then send it on later requests as `Authorization: Bearer belong_...` or `x-api-key: belong_...`. Keys are stored hashed, expire after 90 days by default and can be managed with `api_key_list`, `api_key_update` and `api_key_delete`, or from **Profile → API keys** in the web UI. Session bearer tokens are still accepted for short-lived use. Without a token you can still read public trees. Tools forward the same permissions as the UI.
-- **Discovery:** send `initialize` followed by `tools/list` to see all 90 tools and their JSON schemas. Tool failures come back as `isError: true` results with a readable message.
+- **Discovery:** send `initialize` followed by `tools/list` to see all 94 tools and their JSON schemas. Tool failures come back as `isError: true` results with a readable message.
 
 In the app, open **Profile → API keys** to create a key and copy ready-made setup configs for OpenCode, Claude Code, Claude Desktop, Cursor and VS Code.
 
@@ -73,6 +74,8 @@ BELONG_S3_REGION=us-east-1
 ```
 
 Without those variables, media and images keep working in Postgres as before. Existing files in Postgres remain readable after enabling S3; new uploads go to the bucket.
+
+Version history keeps the newest 200 snapshots per tree by default (set `BELONG_MAX_TREE_REVISIONS` to change it). Deleted media rows are kept as tombstones with their bytes so an older revision can bring them back, and the full audit log is kept independent of the current tree content.
 
 Uploaded photos are resized and compressed to WebP on the server with Bun's built-in image pipeline: story/photo files are capped at 2048px, cover images at 1600px and avatars at 512px. Animated GIFs and formats the server cannot decode are left as uploaded. This keeps photos and thumbnails light for the web and applies to uploads from the UI, REST API and MCP tools alike.
 

@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, patch, requirePeople, requireTree, str } from '../lib/access';
+import { auditFor, personLabel, personNames, resolveActor, type Actor } from '../lib/audit';
 import { aggregateCombined, isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 import { fieldKey, fieldLabel, RESERVED_METADATA } from '../lib/fields';
@@ -122,15 +123,20 @@ async function insertRelationship(
     type: string;
     metadata: unknown;
   },
+  actor?: Actor | null,
 ) {
   const { rows } = await db.query(
     `WITH rel AS (
        INSERT INTO relationships (id, organization_id, person_a_id, person_b_id, type, metadata)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *
      ), hist AS (
-       INSERT INTO person_history (organization_id, person_id, created_by, action, changes)
+       INSERT INTO person_history (
+         organization_id, person_id, created_by, action, changes,
+         api_key_id, api_key_name, api_key_prefix, client, tool
+       )
        SELECT $2, h.person_id, $7, 'connected',
-         jsonb_build_object('other', h.other, 'type', $5, 'parent', h.parent)
+         jsonb_build_object('other', h.other, 'type', $5, 'parent', h.parent),
+         $8, $9, $10, $11, $12
        FROM (VALUES ($3::uuid, $4::uuid, false), ($4::uuid, $3::uuid, true)) AS h(person_id, other, parent)
        RETURNING id
      )
@@ -143,6 +149,11 @@ async function insertRelationship(
       rel.type,
       JSON.stringify(rel.metadata ?? {}),
       userId,
+      actor?.apiKeyId ?? null,
+      actor?.apiKeyName ?? null,
+      actor?.apiKeyPrefix ?? null,
+      actor?.client ?? 'web',
+      actor?.tool ?? null,
     ],
   );
   return rows[0];
@@ -153,6 +164,7 @@ async function createRelationship(
   userId: string,
   body: RelationshipInput,
   db: Db = pool,
+  actor?: Actor | null,
 ) {
   const { person_a_id: a, person_b_id: b, type } = body as Record<string, any>;
   if (!RELATIONSHIP_TYPES.includes(type)) {
@@ -168,13 +180,19 @@ async function createRelationship(
     throw new HttpError(400, 'Invalid relationship id');
   }
   const id = isUuid(body.id) ? body.id : crypto.randomUUID();
-  return insertRelationship(db, treeId, userId, {
-    id,
-    person_a_id: a,
-    person_b_id: b,
-    type,
-    metadata: body.metadata,
-  });
+  return insertRelationship(
+    db,
+    treeId,
+    userId,
+    {
+      id,
+      person_a_id: a,
+      person_b_id: b,
+      type,
+      metadata: body.metadata,
+    },
+    actor,
+  );
 }
 
 type NewRelationship = {
@@ -248,6 +266,7 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/persons', async (context) => {
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
     const body = (context.body ?? {}) as Record<string, any>;
     if (body.id !== undefined && body.id !== null && body.id !== '' && !isUuid(body.id)) {
       throw new HttpError(400, 'Invalid person id');
@@ -276,7 +295,19 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
         personFields,
       );
-      return toPerson(rows[0]);
+      const created = rows[0];
+      await auditFor(context, treeId, 'person.create', {
+        actor,
+        entityType: 'person',
+        entityId: created.id,
+        summary: `added ${personLabel(created)}`,
+        changes: {
+          first_name: ['', created.first_name],
+          last_name: ['', created.last_name],
+          metadata: ['', created.metadata],
+        },
+      });
+      return toPerson(created);
     }
 
     const relationships = prepareNewRelationships(id, rawRelationships);
@@ -380,9 +411,13 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
          FROM jsonb_array_elements($13::jsonb) AS r
          RETURNING id, organization_id, person_a_id, person_b_id, type
        ), new_history AS (
-         INSERT INTO person_history (organization_id, person_id, created_by, action, changes)
+         INSERT INTO person_history (
+           organization_id, person_id, created_by, action, changes,
+           api_key_id, api_key_name, api_key_prefix, client, tool
+         )
          SELECT nr.organization_id, h.person_id, $12, 'connected',
-           jsonb_build_object('other', h.other, 'type', nr.type, 'parent', h.parent)
+           jsonb_build_object('other', h.other, 'type', nr.type, 'parent', h.parent),
+           $14, $15, $16, $17, $18
          FROM new_relationships nr
          CROSS JOIN LATERAL (
            VALUES (nr.person_a_id, nr.person_b_id, false), (nr.person_b_id, nr.person_a_id, true)
@@ -390,15 +425,40 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
          RETURNING id
        )
        SELECT * FROM new_person`,
-      [...personFields, JSON.stringify(relationships)],
+      [
+        ...personFields,
+        JSON.stringify(relationships),
+        actor.apiKeyId,
+        actor.apiKeyName,
+        actor.apiKeyPrefix,
+        actor.client,
+        actor.tool,
+      ],
     );
-    return toPerson(rows[0]);
+    const created = rows[0];
+    await auditFor(context, treeId, 'person.create', {
+      actor,
+      entityType: 'person',
+      entityId: created.id,
+      summary:
+        relationships.length > 0
+          ? `added ${personLabel(created)} with ${relationships.length} connection${relationships.length === 1 ? '' : 's'}`
+          : `added ${personLabel(created)}`,
+      changes: {
+        first_name: ['', created.first_name],
+        last_name: ['', created.last_name],
+        metadata: ['', created.metadata],
+      },
+      metadata: { relationships: relationships.length },
+    });
+    return toPerson(created);
   })
   .put('/persons/:personId', async (context) => {
     const { id: treeId, personId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
     const { sets, values } = patch(context.body as Record<string, unknown>, PERSON_COLUMNS);
-    return transaction(async (db) => {
+    const updated = await transaction(async (db) => {
       const before = await db.query(
         `SELECT * FROM persons WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL FOR UPDATE`,
         [uuidParam(personId), treeId],
@@ -410,21 +470,54 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
       );
       const changes = diffPerson(before.rows[0], rows[0]);
       if (Object.keys(changes).length > 0) {
-        await recordHistory(db, { treeId, userId: user!.id, personId, action: 'edited', changes });
+        await recordHistory(db, {
+          treeId,
+          userId: user!.id,
+          personId,
+          action: 'edited',
+          changes,
+          actor,
+        });
       }
-      return toPerson(rows[0]);
+      return { row: rows[0], changes };
     });
+    if (Object.keys(updated.changes).length > 0) {
+      await auditFor(context, treeId, 'person.update', {
+        actor,
+        entityType: 'person',
+        entityId: personId,
+        summary: `edited ${personLabel(updated.row)}`,
+        changes: updated.changes,
+      });
+    }
+    return toPerson(updated.row);
   })
   .delete('/persons/:personId', async (context) => {
     const { id: treeId, personId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
-    await setDeleted('persons', treeId, personId, true, user!.id);
+    const actor = await resolveActor(context.request);
+    const row = await setDeleted('persons', treeId, personId, true, user!.id, actor);
+    if (row)
+      await auditFor(context, treeId, 'person.delete', {
+        actor,
+        entityType: 'person',
+        entityId: personId,
+        summary: `removed ${personLabel(row)}`,
+      });
     return { success: true };
   })
   .post('/persons/:personId/restore', async (context) => {
     const { id: treeId, personId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
-    await setDeleted('persons', treeId, personId, false, user!.id);
+    const actor = await resolveActor(context.request);
+    const row = await setDeleted('persons', treeId, personId, false, user!.id, actor);
+    if (row)
+      await auditFor(context, treeId, 'person.restore', {
+        actor,
+        entityType: 'person',
+        entityId: personId,
+        summary: `restored ${personLabel(row)}`,
+      });
     return { success: true };
   })
   .get('/relationships', async (context) => {
@@ -445,45 +538,113 @@ export const personRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/relationships', async (context) => {
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
     const body = (context.body ?? {}) as RelationshipInput;
-    return toRelationship(await createRelationship(treeId, user!.id, body));
+    const row = await createRelationship(treeId, user!.id, body, pool, actor);
+    const names = await personNames(pool, treeId, [row.person_a_id, row.person_b_id]);
+    const label = (id: string) => names.get(id) ?? 'someone';
+    await auditFor(context, treeId, 'relationship.create', {
+      actor,
+      entityType: 'relationship',
+      entityId: row.id,
+      summary: `connected ${label(row.person_a_id)} and ${label(row.person_b_id)} (${row.type})`,
+      changes: { type: ['', row.type], metadata: ['', row.metadata] },
+    });
+    return toRelationship(row);
   })
   .put('/relationships/:relationshipId', async (context) => {
     const { id: treeId, relationshipId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
+    const id = uuidParam(relationshipId);
+    const before = await pool.query(
+      `SELECT * FROM relationships WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL`,
+      [id, treeId],
+    );
+    if (before.rows.length === 0) throw new HttpError(404, 'Relationship not found');
     const { sets, values } = patch(context.body as Record<string, unknown>, {
       metadata: 'metadata',
     });
     const { rows } = await pool.query(
       `UPDATE relationships SET ${sets} WHERE id = $2 AND organization_id = $3 AND deleted_at IS NULL RETURNING *`,
-      [...values, uuidParam(relationshipId), treeId],
+      [...values, id, treeId],
     );
     if (rows.length === 0) throw new HttpError(404, 'Relationship not found');
     const { metadata } = context.body as { metadata: Record<string, unknown> };
-    await recordRelationship(pool, rows[0], user!.id, 'relationship', { metadata });
+    await recordRelationship(pool, rows[0], user!.id, 'relationship', { metadata }, actor);
+    const names = await personNames(pool, treeId, [rows[0].person_a_id, rows[0].person_b_id]);
+    const label = (pid: string) => names.get(pid) ?? 'someone';
+    await auditFor(context, treeId, 'relationship.update', {
+      actor,
+      entityType: 'relationship',
+      entityId: id,
+      summary: `updated the connection between ${label(rows[0].person_a_id)} and ${label(rows[0].person_b_id)}`,
+      changes: {
+        metadata: [before.rows[0].metadata, rows[0].metadata],
+      },
+    });
     return toRelationship(rows[0]);
   })
   .delete('/relationships/:relationshipId', async (context) => {
     const { id: treeId, relationshipId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
-    await setDeleted('relationships', treeId, relationshipId, true, user!.id);
+    const actor = await resolveActor(context.request);
+    const row = await setDeleted('relationships', treeId, relationshipId, true, user!.id, actor);
+    if (row)
+      await auditFor(context, treeId, 'relationship.delete', {
+        actor,
+        entityType: 'relationship',
+        entityId: relationshipId,
+        summary: `removed a ${row.type} connection`,
+      });
     return { success: true };
   })
   .post('/relationships/:relationshipId/restore', async (context) => {
     const { id: treeId, relationshipId } = context.params;
     const { user } = await requireTree(context, treeId, 'write');
-    await setDeleted('relationships', treeId, relationshipId, false, user!.id);
+    const actor = await resolveActor(context.request);
+    const row = await setDeleted('relationships', treeId, relationshipId, false, user!.id, actor);
+    if (row)
+      await auditFor(context, treeId, 'relationship.restore', {
+        actor,
+        entityType: 'relationship',
+        entityId: relationshipId,
+        summary: `restored a ${row.type} connection`,
+      });
     return { success: true };
   })
   .post('/import', async (context) => {
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'write');
-    return importPeople(treeId, user!.id, context.body as ImportBody);
+    const actor = await resolveActor(context.request);
+    const result = await importPeople(treeId, user!.id, context.body as ImportBody, actor);
+    await auditFor(context, treeId, 'import.create', {
+      actor,
+      entityType: 'import',
+      entityId: result.import_id,
+      summary: `imported ${result.person_count} ${result.person_count === 1 ? 'person' : 'people'}`,
+      changes: {},
+      metadata: {
+        import_id: result.import_id,
+        person_count: result.person_count,
+        merged_count: result.merged_count,
+        relationship_count: result.relationship_count,
+      },
+    });
+    return result;
   })
   .delete('/imports/:importId', async (context) => {
     const { id: treeId, importId } = context.params;
     await requireTree(context, treeId, 'write');
+    const actor = await resolveActor(context.request);
     await undoImport(treeId, uuidParam(importId));
+    await auditFor(context, treeId, 'import.undo', {
+      actor,
+      entityType: 'import',
+      entityId: importId,
+      summary: 'undid an import',
+      metadata: { import_id: importId },
+    });
     return { success: true };
   });
 
@@ -493,15 +654,16 @@ async function setDeleted(
   id: string,
   deleted: boolean,
   userId: string,
+  actor?: Actor | null,
 ) {
-  await transaction(async (db) => {
+  return transaction(async (db) => {
     const { rows } = await db.query(
       `SELECT * FROM ${table} WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
       [uuidParam(id), treeId],
     );
     const row = rows[0];
     if (!row) throw new HttpError(404, 'Not found');
-    if (!!row.deleted_at === deleted) return;
+    if (!!row.deleted_at === deleted) return null;
     if (table === 'persons' && !deleted) {
       // Their relatives and memories now belong to whoever they were merged into.
       const merged = await db.query(
@@ -516,10 +678,11 @@ async function setDeleted(
     ]);
     if (table === 'persons') {
       const action = deleted ? 'removed' : 'restored';
-      await recordHistory(db, { treeId, userId, personId: id, action });
+      await recordHistory(db, { treeId, userId, personId: id, action, actor });
     } else {
-      await recordRelationship(db, row, userId, deleted ? 'disconnected' : 'connected');
+      await recordRelationship(db, row, userId, deleted ? 'disconnected' : 'connected', {}, actor);
     }
+    return row;
   });
 }
 
@@ -547,7 +710,12 @@ type ImportBody = {
 
 const FILLABLE = ['first_name', 'last_name', 'gender', 'birth_date', 'death_date'] as const;
 
-async function importPeople(treeId: string, userId: string, body: ImportBody) {
+async function importPeople(
+  treeId: string,
+  userId: string,
+  body: ImportBody,
+  actor?: Actor | null,
+) {
   if (!body?.persons?.length) throw new HttpError(400, 'No persons to import');
   const relationships = body.relationships ?? [];
   for (const r of relationships) {
@@ -658,6 +826,7 @@ async function importPeople(treeId: string, userId: string, body: ImportBody) {
         action: 'edited',
         changes: diffPerson(current, updated.rows[0]),
         ref: importId,
+        actor,
       });
     }
 

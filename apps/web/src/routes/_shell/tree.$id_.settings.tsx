@@ -28,13 +28,14 @@ import { toast } from 'sonner';
 import { CustomFieldsPanel } from '@/components/custom-fields';
 import { MembersPanel } from '@/components/members-panel';
 import { CombinedSourcesPanel } from '@/components/tree/combined-sources';
+import { HistoryPanel } from '@/components/tree/history-panel';
 import { mediaUrl, treeApi, uploadCoverImage, type Tree } from '@/lib/api';
 
-type SettingsTab = 'general' | 'fields' | 'members' | 'sources' | 'danger';
+type SettingsTab = 'general' | 'history' | 'fields' | 'members' | 'sources' | 'danger';
 
 export const Route = createFileRoute('/_shell/tree/$id_/settings')({
   validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
-    tab: ['members', 'fields', 'sources', 'danger'].includes(String(search.tab))
+    tab: ['history', 'members', 'fields', 'sources', 'danger'].includes(String(search.tab))
       ? (search.tab as SettingsTab)
       : undefined,
   }),
@@ -199,6 +200,9 @@ function TreeSettingsPage() {
         <Tabs defaultValue={tab} className="w-full">
           <TabsList>
             <TabsTrigger value="general">General</TabsTrigger>
+            {tree.user_role && tree.user_role !== 'public' && (
+              <TabsTrigger value="history">History &amp; activity</TabsTrigger>
+            )}
             {isOwner && isCombined && <TabsTrigger value="sources">Sources</TabsTrigger>}
             {isOwner && !isCombined && <TabsTrigger value="fields">Custom Fields</TabsTrigger>}
             {isOwner && !isCombined && <TabsTrigger value="members">Members</TabsTrigger>}
@@ -304,6 +308,15 @@ function TreeSettingsPage() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {tree.user_role && tree.user_role !== 'public' && (
+            <TabsContent value="history" className="mt-4">
+              <HistoryPanel
+                treeId={id}
+                canRestore={tree.user_role === 'owner' || tree.user_role === 'admin'}
+              />
+            </TabsContent>
+          )}
 
           {isOwner && isCombined && (
             <TabsContent value="sources" className="mt-4">

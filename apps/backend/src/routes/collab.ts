@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree, requireUser, str } from '../lib/access';
+import { auditFor, resolveActor } from '../lib/audit';
 import { personName, pool } from '../lib/db';
 
 const MESSAGE_QUERY = `
@@ -25,7 +26,7 @@ const UPDATES_QUERY = `
     UNION ALL
     SELECT 'media', p.id, ${personName('p')}, m.created_by, m.created_at, m.created_at::date::text
     FROM media m JOIN persons p ON p.id = m.person_id
-    WHERE m.organization_id = $1 AND p.deleted_at IS NULL
+    WHERE m.organization_id = $1 AND m.deleted_at IS NULL AND p.deleted_at IS NULL
     UNION ALL
     SELECT * FROM (
       SELECT DISTINCT ON (p.id) 'removed', p.id, ${personName('p')}, h.created_by, h.created_at, h.id::text
@@ -80,17 +81,27 @@ export const collabRoutes = new Elysia({ prefix: '/api/trees/:id' })
   .post('/messages', async (context) => {
     const treeId = context.params.id;
     const { user } = await requireTree(context, treeId, 'member');
+    const actor = await resolveActor(context.request);
     const body = str((context.body as { body?: string })?.body, 4000);
     if (!body) throw new HttpError(400, 'Message is empty');
     const { rows } = await pool.query(
       `INSERT INTO messages (organization_id, user_id, body) VALUES ($1, $2, $3) RETURNING id`,
       [treeId, user!.id, body],
     );
+    await auditFor(context, treeId, 'message.create', {
+      actor,
+      entityType: 'message',
+      entityId: rows[0].id,
+      summary: 'sent a message in family chat',
+      changes: { body: ['', body] },
+      version: false,
+    });
     return (await pool.query(`${MESSAGE_QUERY} WHERE m.id = $1`, [rows[0].id])).rows[0];
   })
   .post('/messages/:messageId/reactions', async (context) => {
     const { id: treeId, messageId } = context.params;
     const { user } = await requireTree(context, treeId, 'member');
+    const actor = await resolveActor(context.request);
     const emoji = (context.body as { emoji?: string })?.emoji ?? '';
     if (!EMOJI.includes(emoji)) throw new HttpError(400, 'Unknown reaction');
     if (!isUuid(messageId)) throw new HttpError(404, 'Message not found');
@@ -102,17 +113,33 @@ export const collabRoutes = new Elysia({ prefix: '/api/trees/:id' })
       [emoji, user!.id, messageId, treeId],
     );
     if (!rowCount) throw new HttpError(404, 'Message not found');
+    await auditFor(context, treeId, 'message.react', {
+      actor,
+      entityType: 'message',
+      entityId: messageId,
+      summary: `reacted ${emoji} to a message`,
+      metadata: { emoji },
+      version: false,
+    });
     return (await pool.query(`${MESSAGE_QUERY} WHERE m.id = $1`, [messageId])).rows[0];
   })
   .delete('/messages/:messageId', async (context) => {
     const { id: treeId, messageId } = context.params;
     const { user, role } = await requireTree(context, treeId, 'member');
+    const actor = await resolveActor(context.request);
     if (!isUuid(messageId)) throw new HttpError(404, 'Message not found');
     const { rowCount } = await pool.query(
       `DELETE FROM messages WHERE id = $1 AND organization_id = $2 AND (user_id = $3 OR $4)`,
       [messageId, treeId, user!.id, role === 'owner'],
     );
     if (!rowCount) throw new HttpError(404, 'Message not found');
+    await auditFor(context, treeId, 'message.delete', {
+      actor,
+      entityType: 'message',
+      entityId: messageId,
+      summary: 'deleted a chat message',
+      version: false,
+    });
     return { success: true };
   })
   .get('/links', async (context) => {
@@ -125,6 +152,7 @@ export const collabRoutes = new Elysia({ prefix: '/api/trees/:id' })
   })
   .post('/links', async (context) => {
     await requireTree(context, context.params.id, 'owner');
+    const actor = await resolveActor(context.request);
     const role = (context.body as { role?: string })?.role;
     if (role !== 'admin' && role !== 'member') throw new HttpError(400, 'Invalid role');
     const token = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url');
@@ -132,14 +160,32 @@ export const collabRoutes = new Elysia({ prefix: '/api/trees/:id' })
       `INSERT INTO invite_links (token, organization_id, role, expires_at) VALUES ($1, $2, $3, now() + interval '30 days') RETURNING token, role, expires_at`,
       [token, context.params.id, role],
     );
+    await auditFor(context, context.params.id, 'invite_link.create', {
+      actor,
+      entityType: 'invite_link',
+      entityId: token,
+      summary: `created a ${role === 'admin' ? 'contributor' : 'viewer'} invite link`,
+      changes: { role: ['', role] },
+      version: false,
+    });
     return rows[0];
   })
   .delete('/links/:token', async (context) => {
     await requireTree(context, context.params.id, 'owner');
-    await pool.query(`DELETE FROM invite_links WHERE token = $1 AND organization_id = $2`, [
-      context.params.token,
-      context.params.id,
-    ]);
+    const actor = await resolveActor(context.request);
+    const result = await pool.query(
+      `DELETE FROM invite_links WHERE token = $1 AND organization_id = $2`,
+      [context.params.token, context.params.id],
+    );
+    if (result.rowCount) {
+      await auditFor(context, context.params.id, 'invite_link.delete', {
+        actor,
+        entityType: 'invite_link',
+        entityId: context.params.token,
+        summary: 'turned off an invite link',
+        version: false,
+      });
+    }
     return { success: true };
   });
 
@@ -150,12 +196,23 @@ export const joinRoutes = new Elysia({ prefix: '/api/join' })
   })
   .post('/:token', async (context) => {
     const user = await requireUser(context);
+    const actor = await resolveActor(context.request);
     const link = await findLink(context.params.token);
     // An existing member keeps the role they already have.
-    await pool.query(
+    const result = await pool.query(
       `INSERT INTO member (id, "organizationId", "userId", role, "createdAt")
        SELECT $1, $2, $3, $4, now() WHERE NOT EXISTS (SELECT 1 FROM member WHERE "organizationId" = $2 AND "userId" = $3)`,
       [crypto.randomUUID(), link.organization_id, user.id, link.role],
     );
+    if (result.rowCount) {
+      await auditFor(context, link.organization_id, 'member.join', {
+        actor,
+        entityType: 'member',
+        entityId: user.id,
+        summary: `joined the tree as ${link.role === 'admin' ? 'a contributor' : 'a viewer'}`,
+        metadata: { role: link.role },
+        version: false,
+      });
+    }
     return { tree_id: link.organization_id };
   });

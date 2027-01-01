@@ -95,10 +95,12 @@ export const auth = betterAuth({
           'person_history',
           'person_merges',
           'sources',
+          'tree_revisions',
         ]) {
           await pool.query(`UPDATE ${table} SET created_by = $1 WHERE created_by = $2`, ids);
         }
         await pool.query(`UPDATE messages SET user_id = $1 WHERE user_id = $2`, ids);
+        await pool.query(`UPDATE audit_log SET actor_user_id = $1 WHERE actor_user_id = $2`, ids);
       },
     }),
     bearer(),
@@ -190,7 +192,22 @@ export const auth = betterAuth({
   socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
 });
 
-type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
+export type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
+
+/**
+ * The session already looked up for a request. Access checks store it here so audit
+ * attribution does not validate an API key a second time (which would also consume quota).
+ */
+const requestSessions = new WeakMap<Request, Session>();
+
+export function rememberRequestSession(request: Request, session: Session) {
+  requestSessions.set(request, session);
+  return session;
+}
+
+export function rememberedRequestSession(request: Request): { known: boolean; session: Session } {
+  return { known: requestSessions.has(request), session: requestSessions.get(request) ?? null };
+}
 
 const SESSION_CACHE_TTL_MS = 15_000;
 const sessionCache = new Map<string, { session: Session; expires: number }>();
