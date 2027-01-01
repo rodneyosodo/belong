@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, requireTree, requireUser, str } from '../lib/access';
-import { auditFor, resolveActor } from '../lib/audit';
+import { auditFor, lockTree, resolveActor } from '../lib/audit';
 import { auth } from '../lib/auth';
 import {
   aggregateCombined,
@@ -14,7 +14,7 @@ import {
   withVisibilityLock,
 } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
-import { deleteImageUrl, deleteStoredMedia, treeMediaKeys } from '../lib/files';
+import { deleteImagesForOwner, deleteStoredMedia, treeMediaKeys } from '../lib/files';
 
 export const toTree = (o: any) => ({
   id: o.id,
@@ -239,7 +239,7 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       headers: context.request.headers,
     });
     await deleteStoredMedia(mediaKeys);
-    await deleteImageUrl(rows[0]?.coverImage, { type: 'tree', id: treeId }).catch(() => {});
+    await deleteImagesForOwner({ type: 'tree', id: treeId }).catch(() => {});
     await auditFor(context, treeId, 'tree.delete', {
       actor,
       entityType: 'tree',
@@ -283,31 +283,39 @@ export const treeRoutes = new Elysia({ prefix: '/api/trees' })
       throw new HttpError(400, 'Invalid layout_mode');
     }
 
-    const previous = await pool.query(
-      `SELECT node_positions FROM tree_layouts WHERE organization_id = $1 AND layout_mode = $2`,
-      [treeId, mode],
-    );
-    await pool.query(
-      `INSERT INTO tree_layouts (organization_id, layout_mode, node_positions, updated_at)
-       VALUES ($1, $2, $3, now())
-       ON CONFLICT (organization_id, layout_mode)
-       DO UPDATE SET node_positions = $3, updated_at = now()`,
-      [treeId, mode, JSON.stringify(positions)],
-    );
-    const before = previous.rows[0]?.node_positions ?? {};
-    if (JSON.stringify(before) !== JSON.stringify(positions)) {
-      await auditFor(context, treeId, 'layout.update', {
-        actor,
-        entityType: 'tree',
-        entityId: treeId,
-        summary: `saved the ${mode} layout`,
-        changes: {
-          layout_mode: [before === null ? '' : mode, mode],
-          nodes_moved: [Object.keys(before).length, Object.keys(positions).length],
-        },
-        metadata: { layout_mode: mode },
-      });
-    }
+    await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const previous = await db.query(
+        `SELECT layout_mode, node_positions, updated_at FROM tree_layouts
+         WHERE organization_id = $1 ORDER BY updated_at DESC`,
+        [treeId],
+      );
+      const activeMode = previous.rows[0]?.layout_mode ?? null;
+      const target = previous.rows.find((row) => row.layout_mode === mode);
+      await db.query(
+        `INSERT INTO tree_layouts (organization_id, layout_mode, node_positions, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (organization_id, layout_mode)
+         DO UPDATE SET node_positions = $3, updated_at = now()`,
+        [treeId, mode, JSON.stringify(positions)],
+      );
+      const before = target?.node_positions ?? {};
+      const changed = activeMode !== mode || JSON.stringify(before) !== JSON.stringify(positions);
+      if (changed) {
+        await auditFor(context, treeId, 'layout.update', {
+          db,
+          actor,
+          entityType: 'tree',
+          entityId: treeId,
+          summary: `saved the ${mode} layout`,
+          changes: {
+            layout_mode: [activeMode ?? '', mode],
+            nodes_moved: [Object.keys(before).length, Object.keys(positions).length],
+          },
+          metadata: { layout_mode: mode },
+        });
+      }
+    });
 
     return { layout_mode: mode, node_positions: positions };
   });

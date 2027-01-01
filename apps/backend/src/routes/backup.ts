@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree, requireUser, str } from '../lib/access';
-import { auditFor, resolveActor } from '../lib/audit';
+import { auditFor, lockTree, resolveActor } from '../lib/audit';
 import { auth } from '../lib/auth';
 import { isCombinedTree } from '../lib/combined';
 import { pool, transaction } from '../lib/db';
@@ -180,6 +180,7 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
         }
       }
       await transaction(async (db) => {
+        await lockTree(db, org.id);
         for (const [i, t] of tables.entries()) {
           const columns = names(t.columns);
           const select = columns.map((c) =>
@@ -193,6 +194,14 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
               : [JSON.stringify(rowsByTable[i])],
           );
         }
+        await auditFor(context, org.id, 'backup.restore', {
+          db,
+          actor,
+          entityType: 'tree',
+          entityId: org.id,
+          summary: `restored a backup as “${org.name}”`,
+          metadata: { source_format: FORMAT, source_version: backup.version },
+        });
       });
     } catch (err) {
       await deleteStoredMedia(uploadedKeys);
@@ -205,12 +214,5 @@ export const backupRoutes = new Elysia({ prefix: '/api/trees' })
       if (err instanceof HttpError) throw err;
       throw new HttpError(400, 'Backup is damaged');
     }
-    await auditFor(context, org.id, 'backup.restore', {
-      actor,
-      entityType: 'tree',
-      entityId: org.id,
-      summary: `restored a backup as “${org.name}”`,
-      metadata: { source_format: FORMAT, source_version: backup.version },
-    });
     return { id: org.id, name: org.name };
   });

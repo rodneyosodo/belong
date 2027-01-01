@@ -1,9 +1,9 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requirePeople, requireTree, str } from '../lib/access';
-import { auditFor, resolveActor } from '../lib/audit';
+import { auditFor, lockTree, resolveActor } from '../lib/audit';
 import { aggregateCombined, isCombinedTree } from '../lib/combined';
-import { pool } from '../lib/db';
+import { pool, transaction } from '../lib/db';
 import { fieldKey, RESERVED_METADATA } from '../lib/fields';
 
 const toField = (r: any) => ({
@@ -81,74 +81,84 @@ export const fieldRoutes = new Elysia({ prefix: '/api/trees/:id' })
     let key = base;
     for (let n = 2; taken.has(key); n++) key = `${base.slice(0, 37)}_${n}`;
     const position = Math.max(0, ...existing.map((r) => r.position)) + 1;
-    const { rows } = await pool.query(
-      `INSERT INTO tree_fields (organization_id, key, label, hint, position)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [treeId, key, label, hint, position],
-    );
-    await auditFor(context, treeId, 'field.create', {
-      actor,
-      entityType: 'field',
-      entityId: rows[0].id,
-      summary: `added custom field “${label}”`,
-      changes: { key: ['', key], label: ['', label], hint: ['', hint] },
+    const created = await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const { rows } = await db.query(
+        `INSERT INTO tree_fields (organization_id, key, label, hint, position)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [treeId, key, label, hint, position],
+      );
+      await auditFor(context, treeId, 'field.create', {
+        db,
+        actor,
+        entityType: 'field',
+        entityId: rows[0].id,
+        summary: `added custom field “${label}”`,
+        changes: { key: ['', key], label: ['', label], hint: ['', hint] },
+      });
+      return rows[0];
     });
-    return toField(rows[0]);
+    return toField(created);
   })
   .put('/fields/:fieldId', async (context) => {
     const { id: treeId, fieldId } = context.params;
     await requireTree(context, treeId, 'write');
     const actor = await resolveActor(context.request);
     const id = fieldIdParam(fieldId);
-    const before = await pool.query(
-      `SELECT * FROM tree_fields WHERE id = $1 AND organization_id = $2`,
-      [id, treeId],
-    );
     const body = (context.body ?? {}) as Record<string, unknown>;
     const label = str(body.label, 60);
     const hint = str(body.hint, 160);
-    const { rows } = await pool.query(
-      `UPDATE tree_fields SET label = COALESCE(NULLIF($1, ''), label), hint = $2
-       WHERE id = $3 AND organization_id = $4 RETURNING *`,
-      [label, hint, id, treeId],
-    );
-    if (rows.length === 0) throw new HttpError(404, 'Field not found');
-    const changes: Record<string, unknown> = {};
-    if (before.rows[0] && before.rows[0].label !== rows[0].label)
-      changes.label = [before.rows[0].label, rows[0].label];
-    if (before.rows[0] && before.rows[0].hint !== rows[0].hint)
-      changes.hint = [before.rows[0].hint, rows[0].hint];
-    if (Object.keys(changes).length > 0) {
-      await auditFor(context, treeId, 'field.update', {
-        actor,
-        entityType: 'field',
-        entityId: id,
-        summary: `edited custom field “${rows[0].label}”`,
-        changes,
-      });
-    }
-    return toField(rows[0]);
+    const updated = await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const before = await db.query(
+        `SELECT * FROM tree_fields WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+        [id, treeId],
+      );
+      const { rows } = await db.query(
+        `UPDATE tree_fields SET label = COALESCE(NULLIF($1, ''), label), hint = $2
+         WHERE id = $3 AND organization_id = $4 RETURNING *`,
+        [label, hint, id, treeId],
+      );
+      if (rows.length === 0) throw new HttpError(404, 'Field not found');
+      const changes: Record<string, unknown> = {};
+      if (before.rows[0] && before.rows[0].label !== rows[0].label)
+        changes.label = [before.rows[0].label, rows[0].label];
+      if (before.rows[0] && before.rows[0].hint !== rows[0].hint)
+        changes.hint = [before.rows[0].hint, rows[0].hint];
+      if (Object.keys(changes).length > 0) {
+        await auditFor(context, treeId, 'field.update', {
+          db,
+          actor,
+          entityType: 'field',
+          entityId: id,
+          summary: `edited custom field “${rows[0].label}”`,
+          changes,
+        });
+      }
+      return rows[0];
+    });
+    return toField(updated);
   })
   .delete('/fields/:fieldId', async (context) => {
     const { id: treeId, fieldId } = context.params;
     await requireTree(context, treeId, 'write');
     const actor = await resolveActor(context.request);
     const id = fieldIdParam(fieldId);
-    const before = await pool.query(
-      `SELECT * FROM tree_fields WHERE id = $1 AND organization_id = $2`,
-      [id, treeId],
-    );
-    const { rowCount } = await pool.query(
-      `DELETE FROM tree_fields WHERE id = $1 AND organization_id = $2`,
-      [id, treeId],
-    );
-    if (!rowCount) throw new HttpError(404, 'Field not found');
-    await auditFor(context, treeId, 'field.delete', {
-      actor,
-      entityType: 'field',
-      entityId: id,
-      summary: `deleted custom field “${before.rows[0]?.label ?? 'field'}”`,
-      metadata: { key: before.rows[0]?.key ?? null, label: before.rows[0]?.label ?? null },
+    await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const { rows } = await db.query(
+        `DELETE FROM tree_fields WHERE id = $1 AND organization_id = $2 RETURNING *`,
+        [id, treeId],
+      );
+      if (rows.length === 0) throw new HttpError(404, 'Field not found');
+      await auditFor(context, treeId, 'field.delete', {
+        db,
+        actor,
+        entityType: 'field',
+        entityId: id,
+        summary: `deleted custom field “${rows[0].label ?? 'field'}”`,
+        metadata: { key: rows[0].key ?? null, label: rows[0].label ?? null },
+      });
     });
     return { success: true };
   });
@@ -176,88 +186,98 @@ export const sourceRoutes = new Elysia({ prefix: '/api/trees/:id' })
     await requirePeople(treeId, [personId]);
     const title = str(body.title, 300);
     if (!title) throw new HttpError(400, 'Source title is required');
-    const { rows } = await pool.query(
-      `INSERT INTO sources (organization_id, person_id, title, url, note, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [treeId, personId, title, safeUrl(str(body.url, 1000)), str(body.note, 10_000), user!.id],
-    );
-    await auditFor(context, treeId, 'source.create', {
-      actor,
-      entityType: 'source',
-      entityId: rows[0].id,
-      summary: `added source “${title}”`,
-      changes: {
-        title: ['', rows[0].title],
-        url: ['', rows[0].url],
-        note: ['', rows[0].note],
-        person_id: ['', personId],
-      },
+    const created = await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const { rows } = await db.query(
+        `INSERT INTO sources (organization_id, person_id, title, url, note, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [treeId, personId, title, safeUrl(str(body.url, 1000)), str(body.note, 10_000), user!.id],
+      );
+      await auditFor(context, treeId, 'source.create', {
+        db,
+        actor,
+        entityType: 'source',
+        entityId: rows[0].id,
+        summary: `added source “${title}”`,
+        changes: {
+          title: ['', rows[0].title],
+          url: ['', rows[0].url],
+          note: ['', rows[0].note],
+          person_id: ['', personId],
+        },
+      });
+      return rows[0];
     });
-    return toSource(rows[0]);
+    return toSource(created);
   })
   .put('/sources/:sourceId', async (context) => {
     const { id: treeId, sourceId } = context.params;
     await requireTree(context, treeId, 'write');
     const actor = await resolveActor(context.request);
     const id = sourceIdParam(sourceId);
-    const before = await pool.query(
-      `SELECT * FROM sources WHERE id = $1 AND organization_id = $2`,
-      [id, treeId],
-    );
     const body = (context.body ?? {}) as Record<string, unknown>;
     const title = str(body.title, 300);
     if (body.title !== undefined && !title) throw new HttpError(400, 'Source title is required');
-    const { rows } = await pool.query(
-      `UPDATE sources SET
-         title = COALESCE(NULLIF($1, ''), title),
-         url = COALESCE($2, url),
-         note = COALESCE($3, note)
-       WHERE id = $4 AND organization_id = $5 RETURNING *`,
-      [
-        title,
-        body.url !== undefined ? safeUrl(str(body.url, 1000)) : null,
-        body.note !== undefined ? str(body.note, 10_000) : null,
-        id,
-        treeId,
-      ],
-    );
-    if (rows.length === 0) throw new HttpError(404, 'Source not found');
-    const changes: Record<string, unknown> = {};
-    for (const key of ['title', 'url', 'note']) {
-      if (before.rows[0] && before.rows[0][key] !== rows[0][key])
-        changes[key] = [before.rows[0][key], rows[0][key]];
-    }
-    if (Object.keys(changes).length > 0) {
-      await auditFor(context, treeId, 'source.update', {
-        actor,
-        entityType: 'source',
-        entityId: id,
-        summary: `edited source “${rows[0].title}”`,
-        changes,
-      });
-    }
-    return toSource(rows[0]);
+    const updated = await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const before = await db.query(
+        `SELECT * FROM sources WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+        [id, treeId],
+      );
+      const { rows } = await db.query(
+        `UPDATE sources SET
+           title = COALESCE(NULLIF($1, ''), title),
+           url = COALESCE($2, url),
+           note = COALESCE($3, note)
+         WHERE id = $4 AND organization_id = $5 RETURNING *`,
+        [
+          title,
+          body.url !== undefined ? safeUrl(str(body.url, 1000)) : null,
+          body.note !== undefined ? str(body.note, 10_000) : null,
+          id,
+          treeId,
+        ],
+      );
+      if (rows.length === 0) throw new HttpError(404, 'Source not found');
+      const changes: Record<string, unknown> = {};
+      for (const key of ['title', 'url', 'note']) {
+        if (before.rows[0] && before.rows[0][key] !== rows[0][key])
+          changes[key] = [before.rows[0][key], rows[0][key]];
+      }
+      if (Object.keys(changes).length > 0) {
+        await auditFor(context, treeId, 'source.update', {
+          db,
+          actor,
+          entityType: 'source',
+          entityId: id,
+          summary: `edited source “${rows[0].title}”`,
+          changes,
+        });
+      }
+      return rows[0];
+    });
+    return toSource(updated);
   })
   .delete('/sources/:sourceId', async (context) => {
     const { id: treeId, sourceId } = context.params;
     await requireTree(context, treeId, 'write');
     const actor = await resolveActor(context.request);
     const id = sourceIdParam(sourceId);
-    const before = await pool.query(
-      `SELECT * FROM sources WHERE id = $1 AND organization_id = $2`,
-      [id, treeId],
-    );
-    const { rowCount } = await pool.query(
-      `DELETE FROM sources WHERE id = $1 AND organization_id = $2`,
-      [id, treeId],
-    );
-    if (!rowCount) throw new HttpError(404, 'Source not found');
-    await auditFor(context, treeId, 'source.delete', {
-      actor,
-      entityType: 'source',
-      entityId: id,
-      summary: `deleted source “${before.rows[0]?.title ?? 'source'}”`,
-      metadata: { source_id: id, title: before.rows[0]?.title ?? null },
+    await transaction(async (db) => {
+      await lockTree(db, treeId);
+      const { rows } = await db.query(
+        `DELETE FROM sources WHERE id = $1 AND organization_id = $2 RETURNING *`,
+        [id, treeId],
+      );
+      if (rows.length === 0) throw new HttpError(404, 'Source not found');
+      await auditFor(context, treeId, 'source.delete', {
+        db,
+        actor,
+        entityType: 'source',
+        entityId: id,
+        summary: `deleted source “${rows[0].title ?? 'source'}”`,
+        metadata: { source_id: id, title: rows[0].title ?? null },
+      });
     });
     return { success: true };
   });

@@ -69,6 +69,18 @@ export async function deleteImage(id: string, owner: ImageOwner, deps: StorageDe
   return true;
 }
 
+/** Deletes every stored image owned by a tree or user, including retained cover versions. */
+export async function deleteImagesForOwner(owner: ImageOwner, deps: StorageDeps = {}) {
+  const db = deps.db ?? pool;
+  const { rows } = await db.query(
+    `DELETE FROM images WHERE owner_type = $1 AND owner_id = $2 RETURNING id, storage_key, size`,
+    [owner.type, owner.id],
+  );
+  const keys = rows.filter((row) => row.size > 0).map((row) => row.storage_key as string | null);
+  await deleteStoredMedia(keys, deps);
+  return rows.length;
+}
+
 /** Deletes the stored image behind an `/api/images/<id>` URL when owned by `owner`. */
 export async function deleteImageUrl(
   url: string | null | undefined,

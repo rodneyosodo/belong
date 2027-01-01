@@ -8,7 +8,7 @@ import {
 } from '@workspace/ui/components/card';
 import { Input } from '@workspace/ui/components/input';
 import { Loader2, RotateCcwIcon } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { historyApi, type AuditEntry, type RevisionEntry } from '@/lib/api';
@@ -236,9 +236,19 @@ function Attribution({
   );
 }
 
-export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestore: boolean }) {
+export function HistoryPanel({
+  treeId,
+  canRestore,
+  onRestored,
+}: {
+  treeId: string;
+  canRestore: boolean;
+  onRestored?: () => void | Promise<void>;
+}) {
   const [revisions, setRevisions] = useState<RevisionEntry[] | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
+  const [currentRevisionId, setCurrentRevisionId] = useState<string | null>(null);
+  const generationRef = useRef(0);
   const [hasMoreRevisions, setHasMoreRevisions] = useState(false);
   const [hasMoreAudit, setHasMoreAudit] = useState(false);
   const [loadingMoreRevisions, setLoadingMoreRevisions] = useState(false);
@@ -251,9 +261,12 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
+    const generation = ++generationRef.current;
     setLoading(true);
+    setLoadingMoreRevisions(false);
+    setLoadingMoreAudit(false);
     try {
-      const [revs, log] = await Promise.all([
+      const [revs, log, latest] = await Promise.all([
         historyApi.revisions(treeId, {
           limit: PAGE_SIZE,
           offset: 0,
@@ -265,15 +278,20 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
           client: client || undefined,
           q: query || undefined,
         }),
+        query ? historyApi.revisions(treeId, { limit: 1 }) : Promise.resolve(null),
       ]);
+      if (generation !== generationRef.current) return;
       setRevisions(revs);
       setHasMoreRevisions(revs.length === PAGE_SIZE);
       setAudit(log);
       setHasMoreAudit(log.length === PAGE_SIZE);
+      setCurrentRevisionId(latest ? (latest[0]?.id ?? null) : (revs[0]?.id ?? null));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load history');
+      if (generation === generationRef.current) {
+        toast.error(err instanceof Error ? err.message : 'Failed to load history');
+      }
     } finally {
-      setLoading(false);
+      if (generation === generationRef.current) setLoading(false);
     }
   }, [treeId, client, query]);
 
@@ -283,6 +301,7 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
 
   const loadMoreRevisions = async () => {
     if (!revisions || loadingMoreRevisions) return;
+    const generation = generationRef.current;
     setLoadingMoreRevisions(true);
     try {
       const next = await historyApi.revisions(treeId, {
@@ -290,20 +309,24 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
         offset: revisions.length,
         q: query || undefined,
       });
+      if (generation !== generationRef.current) return;
       setRevisions((prev) => {
         const seen = new Set((prev ?? []).map((entry) => entry.id));
         return [...(prev ?? []), ...next.filter((entry) => !seen.has(entry.id))];
       });
       setHasMoreRevisions(next.length === PAGE_SIZE);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load older versions');
+      if (generation === generationRef.current) {
+        toast.error(err instanceof Error ? err.message : 'Failed to load older versions');
+      }
     } finally {
-      setLoadingMoreRevisions(false);
+      if (generation === generationRef.current) setLoadingMoreRevisions(false);
     }
   };
 
   const loadMoreAudit = async () => {
     if (!audit || loadingMoreAudit) return;
+    const generation = generationRef.current;
     setLoadingMoreAudit(true);
     try {
       const next = await historyApi.audit(treeId, {
@@ -312,15 +335,18 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
         client: client || undefined,
         q: query || undefined,
       });
+      if (generation !== generationRef.current) return;
       setAudit((prev) => {
         const seen = new Set((prev ?? []).map((entry) => entry.id));
         return [...(prev ?? []), ...next.filter((entry) => !seen.has(entry.id))];
       });
       setHasMoreAudit(next.length === PAGE_SIZE);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load older activity');
+      if (generation === generationRef.current) {
+        toast.error(err instanceof Error ? err.message : 'Failed to load older activity');
+      }
     } finally {
-      setLoadingMoreAudit(false);
+      if (generation === generationRef.current) setLoadingMoreAudit(false);
     }
   };
 
@@ -339,6 +365,7 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
       await historyApi.restore(treeId, revision.id);
       toast.success(`Restored version ${revision.revision}`);
       window.dispatchEvent(new Event('trees-changed'));
+      await onRestored?.();
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to restore version');
@@ -429,77 +456,80 @@ export function HistoryPanel({ treeId, canRestore }: { treeId: string; canRestor
               <div className="relative">
                 <span className="absolute top-2 bottom-2 left-[7px] w-px bg-[#D6D0BE]" />
                 <ol className="flex flex-col">
-                  {revisions.map((revision, index) => (
-                    <li key={revision.id} className="relative pb-5 pl-7 last:pb-0">
-                      <span
-                        className={`absolute top-1 left-0 z-10 size-[15px] rounded-full border-2 ${
-                          index === 0
-                            ? 'border-[#2F5D4A] bg-[#2F5D4A] shadow-[0_0_0_3px_#DCE8E1]'
-                            : 'border-[#8C8782] bg-white'
-                        }`}
-                      />
-                      <div className="rounded-xl border border-[#ECEAE1] bg-white px-3 py-2.5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <StatusBadge action={revision.action} />
-                              <code
-                                title={revision.id}
-                                className="rounded bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[11px] text-[#5E5954]"
-                              >
-                                {revision.id.slice(0, 7)}
-                              </code>
-                              <span className="font-mono text-[11px] text-[#8C8782]">
-                                v{revision.revision}
-                              </span>
-                              {index === 0 && (
-                                <span className="rounded-full bg-[#2F5D4A] px-2 py-0.5 text-[10px] font-semibold text-white">
-                                  HEAD
+                  {revisions.map((revision) => {
+                    const isCurrent = revision.id === currentRevisionId;
+                    return (
+                      <li key={revision.id} className="relative pb-5 pl-7 last:pb-0">
+                        <span
+                          className={`absolute top-1 left-0 z-10 size-[15px] rounded-full border-2 ${
+                            isCurrent
+                              ? 'border-[#2F5D4A] bg-[#2F5D4A] shadow-[0_0_0_3px_#DCE8E1]'
+                              : 'border-[#8C8782] bg-white'
+                          }`}
+                        />
+                        <div className="rounded-xl border border-[#ECEAE1] bg-white px-3 py-2.5">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <StatusBadge action={revision.action} />
+                                <code
+                                  title={revision.id}
+                                  className="rounded bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[11px] text-[#5E5954]"
+                                >
+                                  {revision.id.slice(0, 7)}
+                                </code>
+                                <span className="font-mono text-[11px] text-[#8C8782]">
+                                  v{revision.revision}
                                 </span>
-                              )}
-                              <strong className="text-sm text-[#2D2926]">
-                                {revision.actor_name || 'Someone'}
-                              </strong>
-                              <span className="text-sm text-[#2D2926]">
-                                {revision.summary || revision.action}
-                              </span>
+                                {isCurrent && (
+                                  <span className="rounded-full bg-[#2F5D4A] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                    HEAD
+                                  </span>
+                                )}
+                                <strong className="text-sm text-[#2D2926]">
+                                  {revision.actor_name || 'Someone'}
+                                </strong>
+                                <span className="text-sm text-[#2D2926]">
+                                  {revision.summary || revision.action}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5E5954]">
+                                <time dateTime={revision.created_at}>
+                                  {dateText(revision.created_at)}
+                                </time>
+                                <span className="rounded-full bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[10px] text-[#5E5954]">
+                                  {revision.action}
+                                </span>
+                                <Attribution entry={revision} />
+                                <span>
+                                  {revision.person_count} people · {revision.relationship_count}{' '}
+                                  connections · {revision.memory_count} stories ·{' '}
+                                  {revision.media_count} media
+                                </span>
+                              </div>
+                              <Changes changes={revision.changes} layout={layout} />
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5E5954]">
-                              <time dateTime={revision.created_at}>
-                                {dateText(revision.created_at)}
-                              </time>
-                              <span className="rounded-full bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[10px] text-[#5E5954]">
-                                {revision.action}
-                              </span>
-                              <Attribution entry={revision} />
-                              <span>
-                                {revision.person_count} people · {revision.relationship_count}{' '}
-                                connections · {revision.memory_count} stories ·{' '}
-                                {revision.media_count} media
-                              </span>
-                            </div>
-                            <Changes changes={revision.changes} layout={layout} />
+                            {canRestore && !isCurrent && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={restoring !== null}
+                                onClick={() => void restore(revision)}
+                              >
+                                {restoring === revision.id ? (
+                                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                                ) : (
+                                  <RotateCcwIcon className="mr-1.5 size-3.5" />
+                                )}
+                                Checkout
+                              </Button>
+                            )}
                           </div>
-                          {canRestore && index > 0 && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={restoring !== null}
-                              onClick={() => void restore(revision)}
-                            >
-                              {restoring === revision.id ? (
-                                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                              ) : (
-                                <RotateCcwIcon className="mr-1.5 size-3.5" />
-                              )}
-                              Checkout
-                            </Button>
-                          )}
                         </div>
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ol>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-7 text-xs text-[#5E5954]">

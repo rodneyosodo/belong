@@ -4,7 +4,13 @@ import { Elysia, type Context } from 'elysia';
 
 import { HttpError, requireTree, requireUser } from './lib/access';
 import { auditFor, resolveActor } from './lib/audit';
-import { auth, frontendUrl, getSessionResponse, invalidateSessionCache } from './lib/auth';
+import {
+  auth,
+  frontendUrl,
+  getSessionCached,
+  getSessionResponse,
+  invalidateSessionCache,
+} from './lib/auth';
 import {
   assertCombinedCanPublish,
   privatizeDependentCombinedTrees,
@@ -33,7 +39,10 @@ type AuthAuditBefore =
       coverImage?: string;
       isPublic?: boolean;
     }
+  | { kind: 'org-delete'; organizationId: string; name: string }
+  | { kind: 'leave'; organizationId: string; name: string }
   | { kind: 'invitation'; organizationId: string; email: string; role: string }
+  | { kind: 'invite'; organizationId: string; email: string; role: string }
   | {
       kind: 'member';
       organizationId: string;
@@ -44,12 +53,26 @@ type AuthAuditBefore =
     }
   | null;
 
+const effectiveOrganizationId = async (
+  request: Request,
+  payload: Record<string, any> | null,
+): Promise<string> => {
+  if (typeof payload?.organizationId === 'string' && payload.organizationId) {
+    return payload.organizationId;
+  }
+  const session = await getSessionCached(request.headers);
+  const active = (session?.session as { activeOrganizationId?: unknown } | undefined)
+    ?.activeOrganizationId;
+  return typeof active === 'string' ? active : '';
+};
+
 const auditBefore = async (
   pathname: string,
   payload: Record<string, any> | null,
+  request: Request,
 ): Promise<AuthAuditBefore> => {
   if (!payload) return null;
-  const orgId = typeof payload.organizationId === 'string' ? payload.organizationId : '';
+  const orgId = await effectiveOrganizationId(request, payload);
   if (pathname === '/api/auth/organization/update' && orgId) {
     const { rows } = await pool.query(
       `SELECT name, description, "coverImage" AS "coverImage", "isPublic" AS "isPublic"
@@ -65,6 +88,23 @@ const auditBefore = async (
       description: row.description ?? '',
       coverImage: row.coverImage ?? '',
       isPublic: !!row.isPublic,
+    };
+  }
+  if (pathname === '/api/auth/organization/delete' && orgId) {
+    const { rows } = await pool.query(`SELECT name FROM organization WHERE id = $1`, [orgId]);
+    if (!rows[0]) return null;
+    return { kind: 'org-delete', organizationId: orgId, name: rows[0].name };
+  }
+  if (pathname === '/api/auth/organization/leave' && orgId) {
+    const { rows } = await pool.query(`SELECT name FROM organization WHERE id = $1`, [orgId]);
+    return { kind: 'leave', organizationId: orgId, name: rows[0]?.name ?? 'a tree' };
+  }
+  if (pathname === '/api/auth/organization/invite-member' && orgId) {
+    return {
+      kind: 'invite',
+      organizationId: orgId,
+      email: typeof payload.email === 'string' ? payload.email : '',
+      role: payload.role === 'admin' ? 'admin' : 'member',
     };
   }
   if (
@@ -132,17 +172,23 @@ const auditAfter = async (
 ) => {
   if (!response.ok) return;
   const actor = await resolveActor(context.request);
-  if (
-    pathname === '/api/auth/organization/invite-member' &&
-    typeof payload?.organizationId === 'string'
-  ) {
-    await auditFor(context, payload.organizationId, 'member.invite', {
-      actor,
-      entityType: 'invitation',
-      summary: `invited ${payload.email ?? 'someone'} as ${payload.role === 'admin' ? 'a contributor' : 'a viewer'}`,
-      metadata: { email: payload.email ?? '', role: payload.role ?? 'member' },
-      version: false,
-    });
+  if (pathname === '/api/auth/organization/create') {
+    const created = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as Record<string, any> | null;
+    const orgId = typeof created?.id === 'string' ? created.id : '';
+    if (orgId) {
+      const name = typeof created?.name === 'string' ? created.name : (payload?.name ?? 'tree');
+      const description = typeof payload?.description === 'string' ? payload.description : '';
+      await auditFor(context, orgId, 'tree.create', {
+        actor,
+        entityType: 'tree',
+        entityId: orgId,
+        summary: `created tree “${name}”`,
+        changes: { name: ['', name], description: ['', description], is_public: [false, false] },
+      });
+    }
     return;
   }
   if (!before) return;
@@ -166,6 +212,43 @@ const auditAfter = async (
         changes,
       });
     }
+    return;
+  }
+  if (before.kind === 'org-delete') {
+    await auditFor(context, before.organizationId, 'tree.delete', {
+      actor,
+      entityType: 'tree',
+      entityId: before.organizationId,
+      summary: `deleted tree “${before.name}”`,
+      version: false,
+      metadata: { name: before.name },
+    });
+    return;
+  }
+  if (before.kind === 'leave') {
+    await auditFor(context, before.organizationId, 'member.leave', {
+      actor,
+      entityType: 'member',
+      entityId: actor.userId,
+      summary: `left the tree`,
+      metadata: { name: before.name },
+      version: false,
+    });
+    return;
+  }
+  if (before.kind === 'invite') {
+    const invited = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as Record<string, any> | null;
+    await auditFor(context, before.organizationId, 'member.invite', {
+      actor,
+      entityType: 'invitation',
+      entityId: typeof invited?.id === 'string' ? invited.id : null,
+      summary: `invited ${before.email || 'someone'} as ${before.role === 'admin' ? 'a contributor' : 'a viewer'}`,
+      metadata: { email: before.email, role: before.role },
+      version: false,
+    });
     return;
   }
   if (before.kind === 'invitation') {
@@ -224,6 +307,23 @@ const auditAfter = async (
   }
 };
 
+const safeAuditAfter = async (
+  context: Context,
+  pathname: string,
+  payload: Record<string, any> | null,
+  before: AuthAuditBefore,
+  response: Response,
+) => {
+  try {
+    await auditAfter(context, pathname, payload, before, response);
+  } catch (err) {
+    console.error(
+      `Failed to audit ${pathname} for tree ${payload?.organizationId ?? before?.organizationId ?? 'unknown'}:`,
+      err,
+    );
+  }
+};
+
 const betterAuthView = async (context: Context) => {
   const { request } = context;
   if (['POST', 'GET'].includes(request.method)) {
@@ -238,7 +338,7 @@ const betterAuthView = async (context: Context) => {
             .json()
             .catch(() => null)) as Record<string, any> | null)
         : null;
-      const before = await auditBefore(pathname, payload);
+      const before = await auditBefore(pathname, payload, request);
       try {
         if (pathname === '/api/auth/organization/update') {
           const organizationId =
@@ -250,13 +350,13 @@ const betterAuthView = async (context: Context) => {
               if (isPublic) await assertCombinedCanPublish(organizationId, false);
               const response = await auth.handler(request);
               if (response.ok && !isPublic) await privatizeDependentCombinedTrees(organizationId);
-              await auditAfter(context, pathname, payload, before, response);
+              await safeAuditAfter(context, pathname, payload, before, response);
               return response;
             });
           }
         }
         const response = await auth.handler(request);
-        if (isOrgAction) await auditAfter(context, pathname, payload, before, response);
+        if (isOrgAction) await safeAuditAfter(context, pathname, payload, before, response);
         return response;
       } finally {
         invalidateSessionCache();
@@ -368,7 +468,18 @@ const api = new Elysia({ serve: { maxRequestBodySize: 512 * 1024 * 1024 } })
       await deleteImageUrl(saved.url, owner).catch(() => {});
       throw err;
     }
-    await deleteImageUrl(rows[0]?.coverImage, owner).catch(() => {});
+    const previousCover = rows[0]?.coverImage;
+    if (previousCover) {
+      // Older revisions may still need this cover image when checked out.
+      const referenced = await pool.query(
+        `SELECT 1 FROM tree_revisions
+         WHERE organization_id = $1 AND snapshot->'tree'->>'cover_image' = $2 LIMIT 1`,
+        [treeId, previousCover],
+      );
+      if (referenced.rows.length === 0) {
+        await deleteImageUrl(previousCover, owner).catch(() => {});
+      }
+    }
     await auditFor(context, treeId, 'tree.cover', {
       actor,
       entityType: 'tree',

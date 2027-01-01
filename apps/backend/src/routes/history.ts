@@ -1,19 +1,24 @@
 import { Elysia } from 'elysia';
 
 import { HttpError, isUuid, requireTree } from '../lib/access';
-import { recordAudit, resolveActor } from '../lib/audit';
+import { lockTree, recordAudit, resolveActor } from '../lib/audit';
+import {
+  privatizeDependentCombinedTrees,
+  validateCombinedSourceIds,
+  withVisibilityLock,
+} from '../lib/combined';
 import { pool, transaction } from '../lib/db';
 import { restoreTreeSnapshot } from '../lib/versions';
 
 const clampLimit = (raw: string | null, fallback = 50) => {
   const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed <= 0) return fallback;
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return fallback;
   return Math.min(parsed, 200);
 };
 
 const clampOffset = (raw: string | null) => {
   const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2_147_483_647 ? parsed : 0;
 };
 
 const revisionQuery = `
@@ -34,9 +39,11 @@ const findRevision = async (treeId: string, revisionId: string) => {
     return rows[0] ?? null;
   }
   if (/^\d+$/.test(revisionId)) {
+    const parsed = Number(revisionId);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > 2_147_483_647) return null;
     const { rows } = await pool.query(
       `${revisionQuery} WHERE r.organization_id = $1 AND r.revision = $2`,
-      [treeId, Number(revisionId)],
+      [treeId, parsed],
     );
     return rows[0] ?? null;
   }
@@ -118,34 +125,50 @@ export const historyRoutes = new Elysia({ prefix: '/api/trees/:id' })
       `SELECT snapshot FROM tree_revisions WHERE id = $1 AND organization_id = $2`,
       [revision.id, treeId],
     );
-    return { ...revision, snapshot: rows[0]?.snapshot ?? null };
+    if (!rows[0]?.snapshot) throw new HttpError(404, 'Revision not found');
+    return { ...revision, snapshot: rows[0].snapshot };
   })
   .post('/revisions/:revisionId/restore', async (context) => {
     const { id: treeId, revisionId } = context.params;
-    await requireTree(context, treeId, 'write');
+    const { role } = await requireTree(context, treeId, 'write', { allowCombinedOwner: true });
     const actor = await resolveActor(context.request);
     const revision = await findRevision(treeId, revisionId);
     if (!revision) throw new HttpError(404, 'Revision not found');
-    const result = await transaction(async (db) => {
-      const { rows } = await db.query(
-        `SELECT snapshot FROM tree_revisions WHERE id = $1 AND organization_id = $2`,
-        [revision.id, treeId],
-      );
-      if (rows.length === 0) throw new HttpError(404, 'Revision not found');
-      await restoreTreeSnapshot(treeId, rows[0].snapshot, db);
-      const audit = await recordAudit({
-        request: context.request,
-        db,
-        actor,
-        treeId,
-        action: 'revision.restore',
-        entityType: 'revision',
-        entityId: revision.id,
-        summary: `restored the tree to version ${revision.revision}`,
-        metadata: { restored_revision_id: revision.id, restored_revision: revision.revision },
-      });
-      return audit;
-    });
+    const result = await withVisibilityLock(() =>
+      transaction(async (db) => {
+        await lockTree(db, treeId);
+        const { rows } = await db.query(
+          `SELECT snapshot FROM tree_revisions WHERE id = $1 AND organization_id = $2`,
+          [revision.id, treeId],
+        );
+        if (rows.length === 0) throw new HttpError(404, 'Revision not found');
+        const snapshot = rows[0].snapshot as Record<string, any>;
+        if (snapshot.combined?.is_combined) {
+          const sourceIds = (snapshot.combined.sources ?? [])
+            .map((source: { source_tree_id?: unknown }) => source.source_tree_id)
+            .filter((id: unknown): id is string => typeof id === 'string');
+          await validateCombinedSourceIds(context, sourceIds, treeId);
+        }
+        const restored = await restoreTreeSnapshot(treeId, snapshot, db, {
+          preserveOwnerSettings: role !== 'owner',
+        });
+        if (restored.wasPublic && !restored.isPublic) {
+          await privatizeDependentCombinedTrees(treeId, db);
+        }
+        const audit = await recordAudit({
+          request: context.request,
+          db,
+          actor,
+          treeId,
+          action: 'revision.restore',
+          entityType: 'revision',
+          entityId: revision.id,
+          summary: `restored the tree to version ${revision.revision}`,
+          metadata: { restored_revision_id: revision.id, restored_revision: revision.revision },
+        });
+        return audit;
+      }),
+    );
     return {
       success: true,
       restored_revision_id: revision.id,

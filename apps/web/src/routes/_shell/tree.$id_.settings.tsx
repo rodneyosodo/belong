@@ -22,7 +22,7 @@ import { SidebarTrigger } from '@workspace/ui/components/sidebar';
 import { Skeleton } from '@workspace/ui/components/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@workspace/ui/components/tabs';
 import { Loader2, SaveIcon, UploadIcon, Trash2Icon } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CustomFieldsPanel } from '@/components/custom-fields';
@@ -54,22 +54,26 @@ function TreeSettingsPage() {
   const [isPublic, setIsPublic] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const loadTree = useCallback(async () => {
+    const data = await treeApi.get(id);
+    setTree(data);
+    setName(data.name);
+    setDescription(data.description);
+    setIsPublic(data.is_public);
+  }, [id]);
+
   useEffect(() => {
     async function load() {
       try {
-        const data = await treeApi.get(id);
-        setTree(data);
-        setName(data.name);
-        setDescription(data.description);
-        setIsPublic(data.is_public);
+        await loadTree();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to load tree');
       } finally {
         setLoading(false);
       }
     }
-    load();
-  }, [id]);
+    void load();
+  }, [loadTree]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -313,7 +317,19 @@ function TreeSettingsPage() {
             <TabsContent value="history" className="mt-4">
               <HistoryPanel
                 treeId={id}
-                canRestore={tree.user_role === 'owner' || tree.user_role === 'admin'}
+                canRestore={
+                  tree.kind === 'combined'
+                    ? tree.user_role === 'owner'
+                    : tree.user_role === 'owner' || tree.user_role === 'admin'
+                }
+                onRestored={async () => {
+                  try {
+                    await loadTree();
+                    window.dispatchEvent(new Event('trees-changed'));
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Failed to reload tree');
+                  }
+                }}
               />
             </TabsContent>
           )}

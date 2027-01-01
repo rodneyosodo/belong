@@ -6,7 +6,7 @@ import {
 } from './auth';
 import { pool, transaction } from './db';
 import type { Db } from './history';
-import { captureTreeSnapshot } from './versions';
+import { captureTreeSnapshot, snapshotCounts } from './versions';
 
 export type Actor = {
   userId: string | null;
@@ -22,7 +22,7 @@ export type Actor = {
 export type AuditInput = {
   request?: Request;
   db?: Db;
-  actor?: Actor;
+  actor?: Actor | null;
   treeId: string;
   action: string;
   entityType?: string;
@@ -134,10 +134,7 @@ async function createRevision(tx: Db, input: AuditInput, actor: Actor, auditId: 
   );
   const revision = rows[0].next as number;
   const snapshot = await captureTreeSnapshot(input.treeId, tx);
-  const snapshotCount = (key: string) => {
-    const value = (snapshot as Record<string, unknown>)[key];
-    return Array.isArray(value) ? value.length : 0;
-  };
+  const counts = snapshotCounts(snapshot as Record<string, any>);
   const saved = await tx.query(
     `INSERT INTO tree_revisions (
        organization_id, revision, action, summary, audit_id, created_by,
@@ -159,10 +156,10 @@ async function createRevision(tx: Db, input: AuditInput, actor: Actor, auditId: 
       actor.client,
       actor.tool,
       JSON.stringify(snapshot),
-      snapshotCount('persons'),
-      snapshotCount('relationships'),
-      snapshotCount('memories'),
-      snapshotCount('media'),
+      counts.person_count,
+      counts.relationship_count,
+      counts.memory_count,
+      counts.media_count,
     ],
   );
   await tx.query(
@@ -178,6 +175,10 @@ async function createRevision(tx: Db, input: AuditInput, actor: Actor, auditId: 
   );
   return saved.rows[0].id as string;
 }
+
+/** Serializes mutations on one tree for the current transaction (re-entrant for revisions). */
+export const lockTree = (db: Db, treeId: string) =>
+  db.query(`SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [treeId]);
 
 /** Records one action in the audit trail and, by default, saves a restorable revision. */
 export async function recordAudit(input: AuditInput) {

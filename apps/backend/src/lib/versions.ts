@@ -1,4 +1,5 @@
 import { HttpError } from './access';
+import { pool, transaction } from './db';
 import type { Db } from './history';
 
 type Row = Record<string, any>;
@@ -10,114 +11,139 @@ const has = (value: unknown): value is string => typeof value === 'string' && va
 
 /** Everything needed to rebuild a tree's content at this moment. Media bytes stay in place. */
 export async function captureTreeSnapshot(treeId: string, db: Db) {
-  const [tree] = await rows(
-    db,
-    `SELECT name, description, "coverImage" AS cover_image, "isPublic" AS is_public
-     FROM organization WHERE id = $1`,
+  // One statement reads every table from the same database snapshot, so links can never
+  // reference a parent row that another concurrent transaction removed between queries.
+  const captured = await db.query(
+    `WITH tree AS (
+       SELECT name, description, "coverImage" AS cover_image, "isPublic" AS is_public
+       FROM organization WHERE id = $1
+     ),
+     persons_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.created_at, p.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url,
+                is_deceased, metadata, created_by, import_id, created_at, updated_at, deleted_at
+         FROM persons WHERE organization_id = $1
+       ) p
+     ),
+     relationships_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.created_at, r.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, person_a_id, person_b_id, type, metadata, import_id, created_at, deleted_at
+         FROM relationships WHERE organization_id = $1
+       ) r
+     ),
+     memories_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.created_at, m.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, type, title, date, body, pinned, created_by, created_at, updated_at
+         FROM memories WHERE organization_id = $1
+       ) m
+     ),
+     memory_people_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(mp) ORDER BY mp.memory_id, mp.person_id), '[]'::jsonb) AS data
+       FROM (
+         SELECT mp.memory_id, mp.person_id FROM memory_people mp
+         JOIN memories m ON m.id = mp.memory_id
+         WHERE m.organization_id = $1
+       ) mp
+     ),
+     places_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.created_at, p.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, name, address, notes, created_by, created_at
+         FROM places WHERE organization_id = $1
+       ) p
+     ),
+     residences_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT r.id, r.place_id, r.person_id, r.from_date, r.to_date FROM residences r
+         JOIN places p ON p.id = r.place_id
+         WHERE p.organization_id = $1
+       ) r
+     ),
+     media_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.created_at, m.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, person_id, memory_id, name, mime, size, storage_key, created_by,
+                created_at, deleted_at
+         FROM media WHERE organization_id = $1
+       ) m
+     ),
+     tree_fields_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(f) ORDER BY f.position, f.created_at, f.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, key, label, hint, position, created_at
+         FROM tree_fields WHERE organization_id = $1
+       ) f
+     ),
+     sources_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY s.created_at, s.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, person_id, title, url, note, import_id, created_by, created_at
+         FROM sources WHERE organization_id = $1
+       ) s
+     ),
+     tree_layouts_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY l.layout_mode), '[]'::jsonb) AS data
+       FROM (
+         SELECT layout_mode, node_positions, updated_at
+         FROM tree_layouts WHERE organization_id = $1
+       ) l
+     ),
+     imports_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY i.created_at, i.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, filled, created_at FROM imports WHERE organization_id = $1
+       ) i
+     ),
+     person_merges_json AS (
+       SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.created_at, m.id), '[]'::jsonb) AS data
+       FROM (
+         SELECT id, kept_id, removed_id, created_by, undo, undone_at, created_at
+         FROM person_merges WHERE organization_id = $1
+       ) m
+     )
+     SELECT jsonb_build_object(
+       'format', 'belong-tree-snapshot',
+       'version', 1,
+       'captured_at', to_jsonb(clock_timestamp()),
+       'tree', (SELECT to_jsonb(t) FROM tree t),
+       'combined', jsonb_build_object(
+         'is_combined', EXISTS (SELECT 1 FROM combined_trees WHERE organization_id = $1),
+         'sources', COALESCE((
+           SELECT jsonb_agg(jsonb_build_object(
+             'source_tree_id', source_tree_id, 'position', position
+           ) ORDER BY position, created_at)
+           FROM combined_tree_sources WHERE organization_id = $1
+         ), '[]'::jsonb),
+         'matches', COALESCE((
+           SELECT jsonb_agg(jsonb_build_object(
+             'person_a_id', person_a_id, 'person_b_id', person_b_id, 'relation', relation,
+             'created_by', created_by, 'created_at', created_at
+           ) ORDER BY created_at, person_a_id, person_b_id)
+           FROM combined_person_matches WHERE organization_id = $1
+         ), '[]'::jsonb)
+       ),
+       'persons', (SELECT data FROM persons_json),
+       'relationships', (SELECT data FROM relationships_json),
+       'memories', (SELECT data FROM memories_json),
+       'memory_people', (SELECT data FROM memory_people_json),
+       'places', (SELECT data FROM places_json),
+       'residences', (SELECT data FROM residences_json),
+       'media', (SELECT data FROM media_json),
+       'tree_fields', (SELECT data FROM tree_fields_json),
+       'sources', (SELECT data FROM sources_json),
+       'tree_layouts', (SELECT data FROM tree_layouts_json),
+       'imports', (SELECT data FROM imports_json),
+       'person_merges', (SELECT data FROM person_merges_json)
+     ) AS snapshot`,
     [treeId],
   );
-  if (!tree) throw new HttpError(404, 'Tree not found');
-
-  const combined = await rows(
-    db,
-    `SELECT 1 AS present FROM combined_trees WHERE organization_id = $1`,
-    [treeId],
-  );
-  const sources = await rows(
-    db,
-    `SELECT source_tree_id, position FROM combined_tree_sources
-     WHERE organization_id = $1 ORDER BY position, created_at`,
-    [treeId],
-  );
-  const matches = await rows(
-    db,
-    `SELECT person_a_id, person_b_id, relation, created_by, created_at
-     FROM combined_person_matches WHERE organization_id = $1
-     ORDER BY created_at, person_a_id, person_b_id`,
-    [treeId],
-  );
-
-  return {
-    format: 'belong-tree-snapshot',
-    version: 1,
-    captured_at: new Date().toISOString(),
-    tree,
-    combined: {
-      is_combined: combined.length > 0,
-      sources,
-      matches,
-    },
-    persons: await rows(
-      db,
-      `SELECT id, first_name, last_name, gender, birth_date, death_date, bio, avatar_url,
-              is_deceased, metadata, created_by, import_id, created_at, updated_at, deleted_at
-       FROM persons WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-    relationships: await rows(
-      db,
-      `SELECT id, person_a_id, person_b_id, type, metadata, import_id, created_at, deleted_at
-       FROM relationships WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-    memories: await rows(
-      db,
-      `SELECT id, type, title, date, body, pinned, created_by, created_at, updated_at
-       FROM memories WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-    memory_people: await rows(
-      db,
-      `SELECT mp.memory_id, mp.person_id FROM memory_people mp
-       JOIN memories m ON m.id = mp.memory_id
-       WHERE m.organization_id = $1 ORDER BY mp.memory_id, mp.person_id`,
-      [treeId],
-    ),
-    places: await rows(
-      db,
-      `SELECT id, name, address, notes, created_by, created_at
-       FROM places WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-    residences: await rows(
-      db,
-      `SELECT r.id, r.place_id, r.person_id, r.from_date, r.to_date FROM residences r
-       JOIN places p ON p.id = r.place_id
-       WHERE p.organization_id = $1 ORDER BY r.id`,
-      [treeId],
-    ),
-    media: await rows(
-      db,
-      `SELECT id, person_id, memory_id, name, mime, size, storage_key, created_by,
-              created_at, deleted_at
-       FROM media WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-    tree_fields: await rows(
-      db,
-      `SELECT id, key, label, hint, position, created_at
-       FROM tree_fields WHERE organization_id = $1 ORDER BY position, created_at, id`,
-      [treeId],
-    ),
-    sources: await rows(
-      db,
-      `SELECT id, person_id, title, url, note, import_id, created_by, created_at
-       FROM sources WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-    tree_layouts: await rows(
-      db,
-      `SELECT layout_mode, node_positions, updated_at
-       FROM tree_layouts WHERE organization_id = $1 ORDER BY layout_mode`,
-      [treeId],
-    ),
-    imports: await rows(
-      db,
-      `SELECT id, filled, created_at FROM imports
-       WHERE organization_id = $1 ORDER BY created_at, id`,
-      [treeId],
-    ),
-  };
+  const snapshot = captured.rows[0]?.snapshot;
+  if (!snapshot?.tree) throw new HttpError(404, 'Tree not found');
+  return snapshot;
 }
 
 const existingUserIds = async (db: Db, values: unknown[]) => {
@@ -130,7 +156,12 @@ const existingUserIds = async (db: Db, values: unknown[]) => {
 const userId = (set: Set<string>, value: unknown) => (has(value) && set.has(value) ? value : null);
 
 /** Replaces a tree's content with a snapshot. Audit and revision history are untouched. */
-export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) {
+export async function restoreTreeSnapshot(
+  treeId: string,
+  raw: unknown,
+  db: Db,
+  options: { preserveOwnerSettings?: boolean } = {},
+) {
   if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Revision snapshot is damaged');
   const snapshot = raw as Record<string, any>;
   if (snapshot.format !== 'belong-tree-snapshot' || snapshot.version !== 1) {
@@ -138,10 +169,12 @@ export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) 
   }
   const [current] = await rows(
     db,
-    `SELECT "coverImage" AS cover_image FROM organization WHERE id = $1`,
+    `SELECT name, description, "coverImage" AS cover_image, "isPublic" AS is_public
+     FROM organization WHERE id = $1`,
     [treeId],
   );
   if (!current) throw new HttpError(404, 'Tree not found');
+  const wasPublic = !!current.is_public;
 
   const users = await existingUserIds(db, [
     ...(snapshot.persons ?? []).map((p: Row) => p.created_by),
@@ -150,6 +183,7 @@ export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) 
     ...(snapshot.media ?? []).map((m: Row) => m.created_by),
     ...(snapshot.sources ?? []).map((s: Row) => s.created_by),
     ...(snapshot.combined?.matches ?? []).map((m: Row) => m.created_by),
+    ...(snapshot.person_merges ?? []).map((m: Row) => m.created_by),
   ]);
 
   const combined = snapshot.combined ?? {};
@@ -157,8 +191,9 @@ export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) 
     .map((s: Row) => s.source_tree_id)
     .filter(has);
   const tree = snapshot.tree ?? {};
+  const preserve = options.preserveOwnerSettings === true;
 
-  if (tree.is_public && combined.is_combined && combinedSourceIds.length > 0) {
+  if (!preserve && tree.is_public && combined.is_combined && combinedSourceIds.length > 0) {
     const privateSources = await rows(
       db,
       `SELECT name FROM organization WHERE id = ANY($1) AND NOT "isPublic" ORDER BY name`,
@@ -180,17 +215,23 @@ export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) 
     const found = await rows(db, `SELECT 1 FROM images WHERE id = $1`, [imageId]);
     if (found.length === 0) cover = current.cover_image ?? '';
   }
+  const nextName = preserve
+    ? (current.name as string)
+    : typeof tree.name === 'string' && tree.name.trim()
+      ? tree.name
+      : 'Family tree';
+  const nextDescription = preserve
+    ? (current.description ?? '')
+    : typeof tree.description === 'string'
+      ? tree.description
+      : '';
+  const nextCover = preserve ? (current.cover_image ?? '') : cover;
+  const nextPublic = preserve ? wasPublic : !!tree.is_public;
   await db.query(
     `UPDATE organization
      SET name = $2, description = $3, "coverImage" = $4, "isPublic" = $5
      WHERE id = $1`,
-    [
-      treeId,
-      typeof tree.name === 'string' && tree.name.trim() ? tree.name : 'Family tree',
-      typeof tree.description === 'string' ? tree.description : '',
-      cover,
-      !!tree.is_public,
-    ],
+    [treeId, nextName, nextDescription, nextCover, nextPublic],
   );
 
   // Combined configuration is cheap to replace first (its matches point into source trees).
@@ -329,6 +370,27 @@ export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) 
        AND NOT (id = ANY($2::uuid[]))`,
     [treeId, relationshipIds],
   );
+
+  if (Array.isArray(snapshot.person_merges)) {
+    await db.query(`DELETE FROM person_merges WHERE organization_id = $1`, [treeId]);
+    for (const merge of snapshot.person_merges) {
+      await db.query(
+        `INSERT INTO person_merges (
+           id, organization_id, kept_id, removed_id, created_by, undo, undone_at, created_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          merge.id,
+          treeId,
+          merge.kept_id,
+          merge.removed_id,
+          userId(users, merge.created_by),
+          JSON.stringify(merge.undo ?? {}),
+          merge.undone_at ?? null,
+          merge.created_at ?? new Date(),
+        ],
+      );
+    }
+  }
 
   await db.query(`DELETE FROM tree_fields WHERE organization_id = $1`, [treeId]);
   for (const field of snapshot.tree_fields ?? []) {
@@ -474,5 +536,63 @@ export async function restoreTreeSnapshot(treeId: string, raw: unknown, db: Db) 
         layout.updated_at ?? new Date(),
       ],
     );
+  }
+  return { wasPublic, isPublic: nextPublic };
+}
+
+/** Visible counts shown in history summaries; tombstones stay in the snapshot for restore. */
+export function snapshotCounts(snapshot: Record<string, any>) {
+  const persons = Array.isArray(snapshot.persons) ? snapshot.persons : [];
+  const activePeople = new Set(
+    persons.filter((p: Row) => !p.deleted_at).map((p: Row) => p.id as string),
+  );
+  const relationships = Array.isArray(snapshot.relationships) ? snapshot.relationships : [];
+  const media = Array.isArray(snapshot.media) ? snapshot.media : [];
+  return {
+    person_count: activePeople.size,
+    relationship_count: relationships.filter(
+      (r: Row) =>
+        !r.deleted_at && activePeople.has(r.person_a_id) && activePeople.has(r.person_b_id),
+    ).length,
+    memory_count: Array.isArray(snapshot.memories) ? snapshot.memories.length : 0,
+    media_count: media.filter((m: Row) => !m.deleted_at).length,
+  };
+}
+
+/**
+ * Existing trees have no snapshot history from before this feature existed. Save one
+ * starting point per tree so the first future change can still be rolled back.
+ */
+export async function ensureBaselineRevisions() {
+  const organizations = await pool.query(
+    `SELECT o.id FROM organization o
+     WHERE NOT EXISTS (SELECT 1 FROM tree_revisions r WHERE r.organization_id = o.id)`,
+  );
+  for (const { id } of organizations.rows as { id: string }[]) {
+    await transaction(async (db) => {
+      await db.query(`SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [id]);
+      const existing = await db.query(
+        `SELECT 1 FROM tree_revisions WHERE organization_id = $1 LIMIT 1`,
+        [id],
+      );
+      if (existing.rows.length > 0) return;
+      const snapshot = await captureTreeSnapshot(id, db);
+      const counts = snapshotCounts(snapshot as Record<string, any>);
+      await db.query(
+        `INSERT INTO tree_revisions (
+           organization_id, revision, action, summary, created_by, actor_name, client,
+           snapshot, person_count, relationship_count, memory_count, media_count
+         ) VALUES ($1, 1, 'tree.baseline', 'saved the starting point of the tree',
+           NULL, 'System', 'system', $2, $3, $4, $5, $6)`,
+        [
+          id,
+          JSON.stringify(snapshot),
+          counts.person_count,
+          counts.relationship_count,
+          counts.memory_count,
+          counts.media_count,
+        ],
+      );
+    });
   }
 }
