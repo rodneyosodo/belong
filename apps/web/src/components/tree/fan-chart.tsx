@@ -1,7 +1,7 @@
-import { useTheme } from '@workspace/ui/components/theme-provider';
 import { DownloadIcon, FanIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { useIsDark } from '@/hooks/use-is-dark';
 import { useTree } from '@/hooks/use-tree';
 import type { Person } from '@/lib/api';
 import { lifespan } from '@/lib/dates';
@@ -33,14 +33,10 @@ export function FanChart({
   onPerson: (id: string) => void;
 }) {
   const { family, people } = useTree();
-  const { theme } = useTheme();
-  const dark =
-    theme === 'dark' ||
-    (theme === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = useIsDark();
   const palette = dark
     ? {
+        bg: '#141310',
         empty: '#322f2a',
         stroke: '#141310',
         ink: '#f5f2e9',
@@ -50,6 +46,7 @@ export function FanChart({
         emptyOpacity: 0.65,
       }
     : {
+        bg: '#f6f4ee',
         empty: '#eceae1',
         stroke: '#fff',
         ink: '#2d2926',
@@ -149,6 +146,7 @@ export function FanChart({
           className="h-full w-full shrink-0 p-2 max-md:w-[640px]"
           fontFamily="Inter Variable, Inter, sans-serif"
         >
+          <rect x={-size} y={-size} width={size * 2} height={height} fill={palette.bg} />
           {generations.slice(1).map((ring, g) => {
             const step = SWEEP / ring.length;
             const inner = CENTER + RING * g;

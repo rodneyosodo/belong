@@ -208,7 +208,7 @@ function ImportPage() {
                     aria-label="Import into"
                     value={selectedTreeId}
                     onChange={(e) => setSelectedTreeId(e.target.value)}
-                    className="border-line bg-surface text-ink focus:border-brand w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    className="border-line bg-surface text-ink focus:border-brand-ink w-full rounded-lg border px-3 py-2 text-sm outline-none"
                   >
                     {trees.map((t) => (
                       <option key={t.id} value={t.id}>

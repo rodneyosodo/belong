@@ -70,7 +70,7 @@ export function Updates({
             <button
               type="button"
               onClick={() => onOpen(u)}
-              className="hover:bg-surface-3/60 focus-visible:ring-brand/50 flex w-full items-start gap-3 rounded-lg p-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
+              className="hover:bg-surface-3/60 focus-visible:ring-brand-ink/50 flex w-full items-start gap-3 rounded-lg p-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
             >
               <Icon className="text-brand-ink mt-0.5 size-4 shrink-0" />
               <span className="text-ink min-w-0 flex-1">

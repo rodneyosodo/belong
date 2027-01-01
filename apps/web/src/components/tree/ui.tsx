@@ -15,7 +15,7 @@ import { initialsOf, isPet, nameOf } from '@/lib/family';
 import { accentOf, FIGURE } from '@/lib/scene';
 
 export const inputClass =
-  'h-9 pointer-coarse:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 disabled:bg-transparent disabled:opacity-80';
+  'h-9 pointer-coarse:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus-visible:border-brand-ink focus-visible:ring-2 focus-visible:ring-brand-ink/25 disabled:bg-transparent disabled:opacity-80';
 
 /** The clans already on the tree, offered while typing one. Rendered once by the tree page. */
 export const CLANS_LIST = 'clans';
@@ -41,7 +41,7 @@ export function PrimaryButton({ className, ...props }: React.ComponentProps<'but
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-on-solid hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:opacity-50',
+        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-on-solid hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand-ink/50 focus-visible:outline-none disabled:opacity-50',
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function SoftButton({ className, ...props }: React.ComponentProps<'button
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink hover:bg-paper-2 focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:opacity-45',
+        'inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink hover:bg-paper-2 focus-visible:ring-2 focus-visible:ring-brand-ink/50 focus-visible:outline-none disabled:opacity-45',
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-brand aria-pressed:text-white',
+        'inline-flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-ink/50 focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-brand aria-pressed:text-white',
         className,
       )}
       {...props}
@@ -125,7 +125,7 @@ export function Segments<T extends string>({
           aria-checked={value === o.value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className="text-ink-2 focus-visible:ring-brand/50 aria-checked:bg-surface aria-checked:text-ink flex-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none aria-checked:shadow-sm pointer-coarse:py-2.5"
+          className="text-ink-2 focus-visible:ring-brand-ink/50 aria-checked:bg-surface aria-checked:text-ink flex-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none aria-checked:shadow-sm pointer-coarse:py-2.5"
         >
           {o.label}
         </button>

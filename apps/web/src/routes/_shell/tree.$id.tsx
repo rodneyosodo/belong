@@ -359,7 +359,7 @@ function TreePage() {
               aria-current={view === key ? 'page' : undefined}
               aria-label={v.label}
               onClick={() => go({ view: key === 'tree' ? undefined : (key as View) })}
-              className="text-ink-2 hover:text-ink focus-visible:ring-brand/50 aria-[current]:text-ink max-md:aria-[current]:text-brand-ink md:aria-[current]:bg-brand flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
+              className="text-ink-2 hover:text-ink focus-visible:ring-brand-ink/50 aria-[current]:text-ink max-md:aria-[current]:text-brand-ink md:aria-[current]:bg-brand flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
             >
               <v.icon className="size-4 max-md:size-5" />
               <span className="md:max-lg:hidden">{v.label}</span>
@@ -638,7 +638,7 @@ function TreeName() {
           type="button"
           title={`${tree.name} (click to rename)`}
           onClick={() => setDraft(tree.name)}
-          className="hover:bg-surface-2 focus-visible:ring-brand/50 max-w-full truncate rounded-md px-1 focus-visible:ring-2 focus-visible:outline-none"
+          className="hover:bg-surface-2 focus-visible:ring-brand-ink/50 max-w-full truncate rounded-md px-1 focus-visible:ring-2 focus-visible:outline-none"
         >
           {tree.name}
         </button>

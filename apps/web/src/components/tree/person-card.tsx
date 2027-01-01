@@ -225,7 +225,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             e.stopPropagation();
             actions.add(person, 'parent', { x: e.clientX, y: e.clientY });
           }}
-          className="nodrag border-brand-soft bg-surface text-brand-ink hover:bg-brand-tint focus-visible:ring-brand absolute -top-3 left-[68%] z-10 flex size-6 items-center justify-center rounded-full border-2 border-dashed text-xs font-bold hover:border-solid focus-visible:ring-2 focus-visible:outline-none"
+          className="nodrag border-brand-soft bg-surface text-brand-ink hover:bg-brand-tint focus-visible:ring-brand-ink absolute -top-3 left-[68%] z-10 flex size-6 items-center justify-center rounded-full border-2 border-dashed text-xs font-bold hover:border-solid focus-visible:ring-2 focus-visible:outline-none"
         >
           ?
         </button>

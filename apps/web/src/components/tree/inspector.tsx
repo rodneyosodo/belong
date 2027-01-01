@@ -115,7 +115,7 @@ export function Inspector({
           disabled={!canEdit}
           aria-label="Change photo"
           onClick={() => photoInput.current?.click()}
-          className="group focus-visible:ring-brand/50 relative rounded-full focus-visible:ring-2 focus-visible:outline-none"
+          className="group focus-visible:ring-brand-ink/50 relative rounded-full focus-visible:ring-2 focus-visible:outline-none"
         >
           <Portrait person={person} className="size-14 text-lg" />
           {canEdit && (
@@ -402,7 +402,7 @@ export function Inspector({
                       });
                     }
                   }}
-                  className="text-ink-2 inline-flex items-center gap-1.5 self-start text-sm hover:text-red-700 pointer-coarse:py-2"
+                  className="text-ink-2 hover:text-danger-ink inline-flex items-center gap-1.5 self-start text-sm pointer-coarse:py-2"
                 >
                   <Trash2Icon className="size-4" /> Remove from tree
                 </button>

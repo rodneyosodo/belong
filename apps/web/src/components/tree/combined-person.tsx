@@ -153,7 +153,7 @@ export function CombinedPersonSection({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search people or trees…"
               aria-label="Search people to link"
-              className="border-line bg-surface text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:ring-brand/25 h-8 w-full rounded-lg border pr-2.5 pl-8 text-xs outline-none focus-visible:ring-2"
+              className="border-line bg-surface text-ink placeholder:text-ink-3 focus-visible:border-brand-ink focus-visible:ring-brand-ink/25 h-8 w-full rounded-lg border pr-2.5 pl-8 text-xs outline-none focus-visible:ring-2"
             />
           </div>
           <select
@@ -161,7 +161,7 @@ export function CombinedPersonSection({
             value=""
             disabled={busy}
             onChange={(e) => void link(e.target.value)}
-            className="border-line bg-surface text-ink focus-visible:border-brand focus-visible:ring-brand/25 h-9 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-2 disabled:opacity-50"
+            className="border-line bg-surface text-ink focus-visible:border-brand-ink focus-visible:ring-brand-ink/25 h-9 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-2 disabled:opacity-50"
           >
             <option value="">Choose someone…</option>
             {candidates.length === 0 && (

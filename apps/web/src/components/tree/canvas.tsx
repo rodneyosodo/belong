@@ -505,7 +505,8 @@ export function Canvas({
             zoomable
             className="border-line-3 !mb-[72px] !hidden overflow-hidden rounded-2xl border shadow-md md:!block"
             nodeColor={(n) => (n as PersonNode).data.color}
-            maskColor="rgba(236,234,225,.6)"
+            bgColor="var(--surface)"
+            maskColor="color-mix(in srgb, var(--surface-3) 60%, transparent)"
           />
         )}
       </ReactFlow>
