@@ -117,7 +117,8 @@ export async function deleteStoredMedia(
             `INSERT INTO object_deletions (storage_key, attempts, last_error)
              VALUES ($1, 1, $2)
              ON CONFLICT (storage_key) DO UPDATE
-               SET attempts = object_deletions.attempts + 1, last_error = EXCLUDED.last_error`,
+               SET attempts = object_deletions.attempts + 1, last_error = EXCLUDED.last_error,
+                   next_attempt_at = current_timestamp`,
             [key, String(err).slice(0, 1000)],
           );
         } catch (queueErr) {
@@ -128,13 +129,29 @@ export async function deleteStoredMedia(
   );
 }
 
-/** Retries failed storage deletions recorded by `deleteStoredMedia`. */
+/** Adds keys to the durable deletion outbox in the caller's transaction. */
+export async function enqueueObjectDeletions(db: Db, keys: (string | null | undefined)[]) {
+  const unique = [...new Set(keys.filter((key): key is string => !!key))];
+  if (unique.length === 0) return 0;
+  await db.query(
+    `INSERT INTO object_deletions (storage_key)
+     SELECT unnest($1::text[])
+     ON CONFLICT (storage_key) DO NOTHING`,
+    [unique],
+  );
+  return unique.length;
+}
+
+/** Retries failed storage deletions that are due, backing failed keys off exponentially. */
 export async function retryPendingObjectDeletions(options: StorageDeps & { limit?: number } = {}) {
   if (!options.remove && !storageEnabled()) return;
   const db = options.db ?? pool;
   const remove = options.remove ?? deleteObject;
   const { rows } = await db.query(
-    `SELECT storage_key FROM object_deletions ORDER BY created_at LIMIT $1`,
+    `SELECT storage_key, attempts FROM object_deletions
+     WHERE next_attempt_at <= now()
+     ORDER BY next_attempt_at, created_at
+     LIMIT $1`,
     [options.limit ?? 100],
   );
   for (const row of rows) {
@@ -143,31 +160,21 @@ export async function retryPendingObjectDeletions(options: StorageDeps & { limit
       await remove(key);
       await db.query(`DELETE FROM object_deletions WHERE storage_key = $1`, [key]);
     } catch (err) {
+      const attempts = Number(row.attempts ?? 0) + 1;
+      const backoffSeconds = Math.min(6 * 60 * 60, 60 * 2 ** Math.min(attempts - 1, 12));
       await db.query(
-        `UPDATE object_deletions SET attempts = attempts + 1, last_error = $2 WHERE storage_key = $1`,
-        [key, String(err).slice(0, 1000)],
+        `UPDATE object_deletions
+         SET attempts = attempts + 1, last_error = $2,
+             next_attempt_at = now() + make_interval(secs => $3)
+         WHERE storage_key = $1`,
+        [key, String(err).slice(0, 1000), backoffSeconds],
+      );
+      console.error(
+        `Failed to delete object ${key} (attempt ${attempts}); retrying in ${backoffSeconds}s:`,
+        err,
       );
     }
   }
-}
-
-/**
- * Hard-deletes soft-deleted media older than `days` that no retained tree revision still
- * references. Returns object-storage keys so their bytes can be removed as well.
- */
-export async function purgeDeletedMedia(db: Db = pool, days = 30) {
-  const { rows } = await db.query(
-    `DELETE FROM media m
-     WHERE m.deleted_at < now() - make_interval(days => $1)
-       AND NOT EXISTS (
-         SELECT 1 FROM tree_revisions r
-         WHERE r.organization_id = m.organization_id
-           AND r.snapshot->'media' @> jsonb_build_array(jsonb_build_object('id', m.id::text))
-       )
-     RETURNING m.storage_key`,
-    [Math.max(1, Math.floor(days))],
-  );
-  return rows.map((row) => row.storage_key as string | null).filter((key): key is string => !!key);
 }
 
 export async function treeMediaKeys(treeId: string) {

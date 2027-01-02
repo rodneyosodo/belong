@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { gunzipSync } from 'node:zlib';
 
-import { acceptsGzip, isCompressibleType, matchesEtag, optimizeResponse } from '../src/lib/http';
+import {
+  acceptsGzip,
+  isCompressibleType,
+  MAX_COMPRESS_BYTES,
+  matchesEtag,
+  optimizeResponse,
+} from '../src/lib/http';
 
 const request = (path: string, headers: Record<string, string> = {}) =>
   new Request(`http://localhost${path}`, { headers });
@@ -103,15 +109,64 @@ describe('optimizeResponse', () => {
     expect(await response.json()).toEqual({ ok: true });
   });
 
-  test('never compresses large media or backup exports in memory', async () => {
-    const huge = 'x'.repeat(9 * 1024 * 1024);
-    const response = new Response(huge, {
+  test('never reads or compresses oversized response streams', async () => {
+    let pulls = 0;
+    const body = () =>
+      new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulls++;
+            controller.enqueue(new Uint8Array(64 * 1024));
+          },
+        },
+        { highWaterMark: 0 },
+      );
+    const declaredLarge = new Response(body(), {
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(9 * 1024 * 1024),
+      },
+    });
+    const unknownLength = new Response(body(), {
       headers: { 'content-type': 'application/json' },
     });
+    expect(
+      await optimizeResponse(
+        request('/api/trees/1/backup', { 'accept-encoding': 'gzip' }),
+        declaredLarge,
+      ),
+    ).toBeUndefined();
+    expect(
+      await optimizeResponse(
+        request('/api/trees/1/backup', { 'accept-encoding': 'gzip' }),
+        unknownLength,
+      ),
+    ).toBeUndefined();
+    expect(pulls).toBe(0);
+    expect(declaredLarge.bodyUsed).toBe(false);
+    expect(unknownLength.bodyUsed).toBe(false);
+  });
+
+  test('skips serializing oversized plain responses', async () => {
+    const huge = { data: 'x'.repeat(MAX_COMPRESS_BYTES + 1) };
+    expect(
+      await optimizeResponse(request('/api/trees/1/backup', { 'accept-encoding': 'gzip' }), huge),
+    ).toBeUndefined();
+  });
+
+  test('compresses a Response when its known length is within the limit', async () => {
+    const payload = JSON.stringify(large);
+    const response = new Response(payload, {
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(new TextEncoder().encode(payload).length),
+      },
+    });
     const result = await optimizeResponse(
-      request('/api/trees/1/backup', { 'accept-encoding': 'gzip' }),
+      request('/api/trees/1/bootstrap', { 'accept-encoding': 'gzip' }),
       response,
     );
-    expect(result!.headers.get('content-encoding')).toBeNull();
+    expect(result!.headers.get('content-encoding')).toBe('gzip');
+    expect(result!.status).toBe(200);
   });
 });

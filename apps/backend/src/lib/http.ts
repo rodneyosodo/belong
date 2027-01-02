@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 export const MIN_COMPRESS_BYTES = 1024;
 export const MAX_COMPRESS_BYTES = 8 * 1024 * 1024;
 export const MAX_ETAG_BYTES = 2 * 1024 * 1024;
+const MAX_OPTIMIZE_BYTES = Math.max(MAX_COMPRESS_BYTES, MAX_ETAG_BYTES);
 
 const COMPRESSIBLE_TYPES = new Set([
   'application/json',
@@ -134,15 +135,120 @@ function normalizeStatus(status: number | string | undefined): number {
   return 200;
 }
 
-function serializeBody(response: unknown) {
-  if (typeof response === 'string') return response;
+class OversizeBody extends Error {}
+
+/** Exact UTF-8 byte length of a JSON-encoded string, or null if it exceeds the budget. */
+function jsonStringBytesLimited(value: string, limit: number): number | null {
+  let bytes = 2;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 0x22 || code === 0x5c) bytes += 2;
+    else if (code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d)
+      bytes += 2;
+    else if (code < 0x20) bytes += 6;
+    else if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else bytes += 6;
+    } else if (code >= 0xdc00 && code <= 0xdfff) bytes += 6;
+    else bytes += 3;
+    if (bytes > limit) return null;
+  }
+  return bytes;
+}
+
+/** Serializes a plain handler result only while it fits in the optimization budget. */
+function serializeBody(response: unknown, maxBytes: number) {
+  if (typeof response === 'string') {
+    return Buffer.byteLength(response, 'utf8') > maxBytes ? null : response;
+  }
   if (response && typeof response === 'object') {
     const prototype = Object.getPrototypeOf(response);
-    if (prototype === Object.prototype || prototype === null || Array.isArray(response)) {
-      return JSON.stringify(response);
+    if (prototype !== Object.prototype && prototype !== null && !Array.isArray(response)) {
+      return null;
+    }
+    let remaining = maxBytes;
+    try {
+      const text = JSON.stringify(response, function (key, value) {
+        if (key) {
+          remaining -= Buffer.byteLength(key, 'utf8') + 4;
+          if (remaining < 0) throw new OversizeBody();
+        }
+        if (typeof value === 'string') {
+          const bytes = jsonStringBytesLimited(value, remaining);
+          if (bytes === null) throw new OversizeBody();
+          remaining -= bytes;
+        } else if (value === null || typeof value === 'boolean') {
+          remaining -= 5;
+        } else if (typeof value === 'number') {
+          remaining -= 24;
+        } else if (typeof value === 'object') {
+          remaining -= 2;
+        }
+        if (remaining < 0) throw new OversizeBody();
+        return value;
+      });
+      if (text === undefined || Buffer.byteLength(text, 'utf8') > maxBytes) return null;
+      return text;
+    } catch (err) {
+      if (err instanceof OversizeBody) return null;
+      throw err;
     }
   }
   return null;
+}
+
+type BoundedRead = { bytes: Uint8Array } | { response: Response };
+
+/** Reads a response body up to `maxBytes`; if it grows larger, rebuilds a replayable stream. */
+async function readResponseBodyLimited(response: Response, maxBytes: number): Promise<BoundedRead> {
+  const reader = response.body?.getReader();
+  if (!reader) return { bytes: new Uint8Array() };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value || value.length === 0) continue;
+    if (total + value.length > maxBytes) {
+      const replay = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk);
+          controller.enqueue(value);
+        },
+        async pull(controller) {
+          const next = await reader.read();
+          if (next.done) controller.close();
+          else if (next.value) controller.enqueue(next.value);
+        },
+        cancel(reason) {
+          return reader.cancel(reason);
+        },
+      });
+      const headers = new Headers(response.headers);
+      headers.delete('content-length');
+      return {
+        response: new Response(replay, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        }),
+      };
+    }
+    chunks.push(value);
+    total += value.length;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return { bytes };
 }
 
 /**
@@ -177,21 +283,21 @@ export async function optimizeResponse(
     if (!isCompressibleType(contentType)) return;
     if (!response.body) return;
     if (headers.has('content-encoding')) return;
-    // Leave untouched POST bodies alone unless compression can apply; reading would lock them.
+    // Unknown-length streams and oversized bodies are left untouched without being read.
     const lengthHeader = headers.get('content-length');
-    const knownLength = lengthHeader === null ? null : Number(lengthHeader);
-    const inCompressRange =
-      knownLength === null ||
-      (Number.isFinite(knownLength) &&
-        knownLength >= MIN_COMPRESS_BYTES &&
-        knownLength <= MAX_COMPRESS_BYTES);
-    if (!cacheable && (!wantsGzip || !inCompressRange)) return;
-    const buffer = await response.arrayBuffer();
-    bytes = new Uint8Array(buffer);
+    if (lengthHeader === null) return;
+    const knownLength = Number(lengthHeader);
+    if (!Number.isFinite(knownLength) || knownLength <= 0 || knownLength > MAX_OPTIMIZE_BYTES) {
+      return;
+    }
+    if (!cacheable && (!wantsGzip || knownLength < MIN_COMPRESS_BYTES)) return;
+    const read = await readResponseBodyLimited(response, MAX_OPTIMIZE_BYTES);
+    if ('response' in read) return read.response;
+    bytes = read.bytes;
     fromResponse = true;
     if (contentType) headers.set('content-type', contentType);
   } else {
-    const text = serializeBody(response);
+    const text = serializeBody(response, MAX_OPTIMIZE_BYTES);
     if (text === null) return;
     status = normalizeStatus(set.status);
     if (status !== 200) return;
@@ -199,6 +305,7 @@ export async function optimizeResponse(
       readHeader(set.headers, 'content-type') ??
       (typeof response === 'string' ? 'text/plain; charset=utf-8' : 'application/json');
     if (!isCompressibleType(contentType)) return;
+    if (Buffer.byteLength(text, 'utf8') > MAX_OPTIMIZE_BYTES) return;
     headers.set('content-type', contentType);
     bytes = new TextEncoder().encode(text);
   }

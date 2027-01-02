@@ -2404,15 +2404,18 @@ const handleRpc = async (message: unknown, ctx: ToolContext): Promise<unknown | 
   }
 };
 
-const jsonResponse = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
+const jsonResponse = (body: unknown, status = 200) => {
+  const text = JSON.stringify(body);
+  return new Response(text, {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
+      'content-length': String(Buffer.byteLength(text, 'utf8')),
       'mcp-protocol-version': PROTOCOL_VERSIONS[0],
       'cache-control': 'no-store',
     },
   });
+};
 
 const corsHeaders = {
   'access-control-allow-origin': '*',

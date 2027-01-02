@@ -2,7 +2,8 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 
-import { pool, transaction } from './db';
+import { pool } from './db';
+import { migrationRunsOutsideTransaction, splitSqlStatements } from './sql';
 
 const migrationDirs = [
   join(import.meta.dir, '../../better-auth_migrations'),
@@ -10,6 +11,8 @@ const migrationDirs = [
 ];
 
 const completedTable = 'migrations';
+const MIGRATION_LOCK = `select pg_advisory_lock(hashtext('belong:migrations')::bigint)`;
+const MIGRATION_UNLOCK = `select pg_advisory_unlock(hashtext('belong:migrations')::bigint)`;
 
 function loadMigrations() {
   const files: { name: string; dir: string }[] = [];
@@ -31,26 +34,46 @@ function loadMigrations() {
 }
 
 export async function runMigrations() {
-  await pool.query(
-    `create table if not exists "${completedTable}" ("name" text primary key, "run_at" timestamptz not null default current_timestamp)`,
-  );
+  const client = await pool.connect();
+  try {
+    // Serialize startup across multiple instances before reading what has already run.
+    await client.query(MIGRATION_LOCK);
+    await client.query(
+      `create table if not exists "${completedTable}" ("name" text primary key, "run_at" timestamptz not null default current_timestamp)`,
+    );
 
-  const { rows: completed } = await pool.query(`select "name" from "${completedTable}"`);
-  const completedNames = new Set(completed.map((r: { name: string }) => r.name));
+    const { rows: completed } = await client.query(`select "name" from "${completedTable}"`);
+    const completedNames = new Set(completed.map((r: { name: string }) => r.name));
 
-  const migrations = loadMigrations();
+    const migrations = loadMigrations();
 
-  for (const { name, dir } of migrations) {
-    if (completedNames.has(name)) {
-      continue;
+    for (const { name, dir } of migrations) {
+      if (completedNames.has(name)) {
+        continue;
+      }
+
+      const sql = readFileSync(join(dir, name), 'utf-8');
+
+      if (migrationRunsOutsideTransaction(sql)) {
+        for (const statement of splitSqlStatements(sql)) {
+          await client.query(statement);
+        }
+        await client.query(`insert into "${completedTable}" ("name") values ($1)`, [name]);
+      } else {
+        await client.query('begin');
+        try {
+          await client.query(sql);
+          await client.query(`insert into "${completedTable}" ("name") values ($1)`, [name]);
+          await client.query('commit');
+        } catch (err) {
+          await client.query('rollback').catch(() => {});
+          throw err;
+        }
+      }
+      console.log(`  ✓ ${name}`);
     }
-
-    const sql = readFileSync(join(dir, name), 'utf-8');
-
-    await transaction(async (db) => {
-      await db.query(sql);
-      await db.query(`insert into "${completedTable}" ("name") values ($1)`, [name]);
-    });
-    console.log(`  ✓ ${name}`);
+  } finally {
+    await client.query(MIGRATION_UNLOCK).catch(() => {});
+    client.release();
   }
 }
