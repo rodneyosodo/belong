@@ -305,7 +305,7 @@ function TreePage() {
             Try again
           </PrimaryButton>
         )}
-        <Link to="/" className="mt-3 block font-medium text-[#2F5D4A] underline">
+        <Link to="/" className="text-brand-ink mt-3 block font-medium underline">
           Go to your trees
         </Link>
       </Empty>
@@ -321,7 +321,7 @@ function TreePage() {
     .filter(Boolean)
     .toSorted();
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#F6F4EE] text-[#2D2926] max-md:pb-14">
+    <div className="bg-paper text-ink relative flex min-h-0 min-w-0 flex-1 flex-col max-md:pb-14">
       <datalist id={CLANS_LIST}>
         {clans.map((c) => (
           <option key={c} value={c} />
@@ -339,7 +339,7 @@ function TreePage() {
           {tree?.kind === 'combined' && (
             <span
               title={`Live combined view of ${tree.source_count ?? tree.sources?.length ?? 0} source trees`}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E8E4D8] px-2 py-0.5 text-[10px] font-semibold text-[#2F5D4A]"
+              className="bg-surface-4 text-brand-ink inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
             >
               <CombineIcon className="size-3" />
               <span className="max-sm:sr-only">Combined</span>
@@ -350,7 +350,7 @@ function TreePage() {
         {/* On a phone this is the bar along the bottom, within reach of a thumb. */}
         <nav
           aria-label="Views"
-          className="flex border-[#E3DED0] bg-white/95 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:h-14 max-md:border-t md:gap-0.5 md:rounded-2xl md:border md:p-1 md:shadow-[0_1px_2px_rgba(45,41,38,.06),0_6px_20px_rgba(45,41,38,.08)]"
+          className="border-line-3 bg-surface/95 flex max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:h-14 max-md:border-t md:gap-0.5 md:rounded-2xl md:border md:p-1 md:shadow-[0_1px_2px_rgba(45,41,38,.06),0_6px_20px_rgba(45,41,38,.08)]"
         >
           {Object.entries(VIEWS).map(([key, v]) => (
             <button
@@ -359,7 +359,7 @@ function TreePage() {
               aria-current={view === key ? 'page' : undefined}
               aria-label={v.label}
               onClick={() => go({ view: key === 'tree' ? undefined : (key as View) })}
-              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-[#5E5954] hover:text-[#2D2926] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none aria-[current]:text-[#2D2926] max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs max-md:aria-[current]:text-[#2F5D4A] md:aria-[current]:bg-[#2F5D4A] md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
+              className="text-ink-2 hover:text-ink focus-visible:ring-brand-ink/50 aria-[current]:text-ink max-md:aria-[current]:text-brand-ink md:aria-[current]:bg-brand flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:text-xs md:aria-[current]:text-white pointer-coarse:md:min-h-10 pointer-coarse:md:min-w-10"
             >
               <v.icon className="size-4 max-md:size-5" />
               <span className="md:max-lg:hidden">{v.label}</span>
@@ -448,7 +448,7 @@ function TreePage() {
                       <Link
                         to="/import"
                         search={{ treeId: id }}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#DAD6C9] bg-white px-3 text-sm font-medium"
+                        className="border-line bg-surface inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium"
                       >
                         <UploadIcon className="size-4" /> Import GEDCOM
                       </Link>
@@ -466,7 +466,7 @@ function TreePage() {
                         to="/tree/$id/settings"
                         params={{ id }}
                         search={{ tab: 'sources' }}
-                        className="mt-2 inline-block font-medium text-[#2F5D4A] underline"
+                        className="text-brand-ink mt-2 inline-block font-medium underline"
                       >
                         Choose source trees
                       </Link>
@@ -600,8 +600,7 @@ function TreePage() {
 function TreeName() {
   const { tree, treeId, setTree } = useTree();
   const [draft, setDraft] = useState<string | null>(null);
-  const font =
-    "font-['Playfair_Display_Variable'] text-lg font-semibold text-[#2D2926] max-md:text-base";
+  const font = "font-['Playfair_Display_Variable'] text-lg font-semibold text-ink max-md:text-base";
   if (!tree) return <Skeleton className="h-5 w-32" />;
   if (draft !== null) {
     const save = async () => {
@@ -628,7 +627,7 @@ function TreeName() {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') setDraft(null);
         }}
-        className={`w-56 min-w-0 rounded-md bg-[#F6F4EE] px-1 outline-none ${font}`}
+        className={`bg-paper w-56 min-w-0 rounded-md px-1 outline-none ${font}`}
       />
     );
   }
@@ -639,7 +638,7 @@ function TreeName() {
           type="button"
           title={`${tree.name} (click to rename)`}
           onClick={() => setDraft(tree.name)}
-          className="max-w-full truncate rounded-md px-1 hover:bg-[#F1EEE5] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/50 focus-visible:outline-none"
+          className="hover:bg-surface-2 focus-visible:ring-brand-ink/50 max-w-full truncate rounded-md px-1 focus-visible:ring-2 focus-visible:outline-none"
         >
           {tree.name}
         </button>
@@ -706,14 +705,14 @@ function FilesMenu({
     );
   };
   const item =
-    'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-[#F5F2E9] pointer-coarse:py-3';
+    'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-paper-2 pointer-coarse:py-3';
   return (
     <div ref={ref} className="relative">
       <IconButton label="Share and files" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Share2Icon className="size-4" />
       </IconButton>
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-2 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border border-[#DAD6C9] bg-white py-1 shadow-lg">
+        <div className="border-line bg-surface absolute top-full right-0 z-30 mt-2 max-h-[calc(100svh-8rem)] w-60 overflow-y-auto rounded-xl border py-1 shadow-lg">
           {tree.user_role === 'owner' && tree.kind !== 'combined' && (
             <Link
               to="/tree/$id/settings"
@@ -721,12 +720,12 @@ function FilesMenu({
               search={{ tab: 'members' }}
               className={item}
             >
-              <UsersIcon className="size-4 text-[#2F5D4A]" /> Members and invitations
+              <UsersIcon className="text-brand-ink size-4" /> Members and invitations
             </Link>
           )}
           {tree.user_role === 'owner' && (
             <Link to="/tree/$id/settings" params={{ id: treeId }} className={item}>
-              <SettingsIcon className="size-4 text-[#2F5D4A]" /> Settings
+              <SettingsIcon className="text-brand-ink size-4" /> Settings
             </Link>
           )}
           {isMember && (
@@ -736,7 +735,7 @@ function FilesMenu({
               search={{ tab: 'history' }}
               className={item}
             >
-              <HistoryIcon className="size-4 text-[#2F5D4A]" /> History &amp; activity
+              <HistoryIcon className="text-brand-ink size-4" /> History &amp; activity
             </Link>
           )}
           {onPrint && (
@@ -748,7 +747,7 @@ function FilesMenu({
                 onPrint();
               }}
             >
-              <PrinterIcon className="size-4 text-[#2F5D4A]" /> Print and export
+              <PrinterIcon className="text-brand-ink size-4" /> Print and export
             </button>
           )}
           {onBook && (
@@ -760,11 +759,11 @@ function FilesMenu({
                 onBook();
               }}
             >
-              <BookOpenIcon className="size-4 text-[#7D6B3D]" /> Family book
+              <BookOpenIcon className="text-olive size-4" /> Family book
             </button>
           )}
           <button type="button" className={item} onClick={() => attempt(() => copy(url, 'Link'))}>
-            <Share2Icon className="size-4 text-[#2F5D4A]" /> Copy view-only link
+            <Share2Icon className="text-brand-ink size-4" /> Copy view-only link
           </button>
           <button
             type="button"
@@ -778,14 +777,14 @@ function FilesMenu({
               )
             }
           >
-            <NetworkIcon className="size-4 text-[#2F5D4A]" /> Copy embed code
+            <NetworkIcon className="text-brand-ink size-4" /> Copy embed code
           </button>
-          <hr className="my-1 border-[#ECEAE1]" />
+          <hr className="border-line-6 my-1" />
           <button type="button" className={item} onClick={() => attempt(() => gedcom('7.0'))}>
-            <DownloadIcon className="size-4 text-[#2F5D4A]" /> Export GEDCOM 7.0
+            <DownloadIcon className="text-brand-ink size-4" /> Export GEDCOM 7.0
           </button>
           <button type="button" className={item} onClick={() => attempt(() => gedcom('5.5.1'))}>
-            <DownloadIcon className="size-4 text-[#2F5D4A]" /> Export GEDCOM 5.5.1
+            <DownloadIcon className="text-brand-ink size-4" /> Export GEDCOM 5.5.1
           </button>
           {isMember && (
             <button
@@ -801,7 +800,7 @@ function FilesMenu({
                 )
               }
             >
-              <DownloadIcon className="size-4 text-[#2F5D4A]" /> Full backup with photos
+              <DownloadIcon className="text-brand-ink size-4" /> Full backup with photos
             </button>
           )}
           {canEdit && (
@@ -813,12 +812,12 @@ function FilesMenu({
                 onDuplicates();
               }}
             >
-              <CopyCheckIcon className="size-4 text-[#2F5D4A]" /> Find duplicates
+              <CopyCheckIcon className="text-brand-ink size-4" /> Find duplicates
             </button>
           )}
           {canEdit && (
             <Link to="/import" search={{ treeId }} className={item}>
-              <UploadIcon className="size-4 text-[#2F5D4A]" /> Import GEDCOM
+              <UploadIcon className="text-brand-ink size-4" /> Import GEDCOM
             </Link>
           )}
         </div>

@@ -62,14 +62,14 @@ export function SourcesSection({ person }: { person: Person }) {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold text-[#5E5954]">
+        <h3 className="text-ink-2 text-xs font-semibold">
           Sources{mine.length > 0 && ` (${mine.length})`}
         </h3>
         {canEdit && !editing && (
           <button
             type="button"
             onClick={() => start('new')}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#7D6B3D] hover:underline pointer-coarse:px-2 pointer-coarse:py-2.5"
+            className="text-olive inline-flex items-center gap-1 text-xs font-medium hover:underline pointer-coarse:px-2 pointer-coarse:py-2.5"
           >
             <PlusIcon className="size-3" /> Add source
           </button>
@@ -80,16 +80,16 @@ export function SourcesSection({ person }: { person: Person }) {
           {mine.map((s) => (
             <li
               key={s.id}
-              className="flex items-start gap-2 rounded-lg border border-[#D6D0BE] bg-white px-3 py-2"
+              className="border-line-4 bg-surface flex items-start gap-2 rounded-lg border px-3 py-2"
             >
               <div className="min-w-0 flex-1 text-sm">
-                <p className="flex items-center gap-1 font-medium text-[#2D2926]">
+                <p className="text-ink flex items-center gap-1 font-medium">
                   {/^https?:\/\//i.test(s.url) ? (
                     <a
                       href={s.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="break-words text-[#7D6B3D] hover:underline"
+                      className="text-olive break-words hover:underline"
                     >
                       {s.title}
                     </a>
@@ -99,12 +99,12 @@ export function SourcesSection({ person }: { person: Person }) {
                   {/^https?:\/\//i.test(s.url) && <ExternalLinkIcon className="size-3 shrink-0" />}
                 </p>
                 {s.note && (
-                  <p className="mt-0.5 text-xs break-words whitespace-pre-wrap text-[#5E5954]">
+                  <p className="text-ink-2 mt-0.5 text-xs break-words whitespace-pre-wrap">
                     {s.note}
                   </p>
                 )}
                 {s.url && !/^https?:\/\//i.test(s.url) && (
-                  <p className="mt-0.5 text-xs break-words text-[#8C8782]">{s.url}</p>
+                  <p className="text-ink-3 mt-0.5 text-xs break-words">{s.url}</p>
                 )}
               </div>
               {canEdit && (
@@ -124,10 +124,10 @@ export function SourcesSection({ person }: { person: Person }) {
       {editing && (
         <form
           onSubmit={save}
-          className="flex flex-col gap-2.5 rounded-xl border border-[#D6D0BE] bg-white p-3"
+          className="border-line-4 bg-surface flex flex-col gap-2.5 rounded-xl border p-3"
         >
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-semibold text-[#2D2926]">
+            <h4 className="text-ink text-xs font-semibold">
               {editing === 'new' ? 'New source' : 'Edit source'}
             </h4>
             <IconButton label="Cancel" onClick={() => setEditing(null)}>

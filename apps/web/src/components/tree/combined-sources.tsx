@@ -70,12 +70,12 @@ export function CombinedSourcesPanel({
   return (
     <div className="bg-card flex max-w-2xl flex-col gap-4 rounded-xl border p-5">
       <div className="flex items-start gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#E8E4D8] text-[#2F5D4A]">
+        <div className="bg-surface-4 text-brand-ink flex size-9 shrink-0 items-center justify-center rounded-lg">
           <CombineIcon className="size-4" />
         </div>
         <div>
-          <h2 className="font-semibold text-[#2D2926]">Source Trees</h2>
-          <p className="mt-1 text-sm text-[#5E5954]">
+          <h2 className="text-ink font-semibold">Source Trees</h2>
+          <p className="text-ink-2 mt-1 text-sm">
             This combined tree is a live, read-only view. Pick at least two separate trees to pull
             in. Edits still happen in those trees.
           </p>
@@ -83,24 +83,24 @@ export function CombinedSourcesPanel({
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-[#5E5954]">
+        <div className="text-ink-2 flex items-center gap-2 text-sm">
           <Loader2 className="size-4 animate-spin" /> Loading trees…
         </div>
       ) : (
-        <div className="flex max-h-80 flex-col gap-1 overflow-y-auto rounded-lg border bg-[#F5F2E9] p-1.5">
+        <div className="bg-paper-2 flex max-h-80 flex-col gap-1 overflow-y-auto rounded-lg border p-1.5">
           {trees.map((t) => (
             <label
               key={t.id}
-              className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-white"
+              className="hover:bg-surface flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm"
             >
               <input
                 type="checkbox"
                 checked={selected.includes(t.id)}
                 onChange={() => toggle(t.id)}
-                className="size-4 accent-[#2F5D4A]"
+                className="accent-brand size-4"
               />
-              <span className="min-w-0 flex-1 truncate font-medium text-[#2D2926]">{t.name}</span>
-              <span className="flex shrink-0 items-center gap-1 text-xs text-[#8C8782]">
+              <span className="text-ink min-w-0 flex-1 truncate font-medium">{t.name}</span>
+              <span className="text-ink-3 flex shrink-0 items-center gap-1 text-xs">
                 <UsersIcon className="size-3" />
                 {t.person_count ?? 0}
               </span>
@@ -109,20 +109,20 @@ export function CombinedSourcesPanel({
           {extraCurrent.map((s) => (
             <label
               key={s.id}
-              className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-white"
+              className="hover:bg-surface flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm"
             >
               <input
                 type="checkbox"
                 checked={selected.includes(s.id)}
                 onChange={() => toggle(s.id)}
-                className="size-4 accent-[#2F5D4A]"
+                className="accent-brand size-4"
               />
-              <span className="min-w-0 flex-1 truncate font-medium text-[#2D2926]">{s.name}</span>
-              <span className="shrink-0 text-xs text-[#8C8782]">{s.person_count} people</span>
+              <span className="text-ink min-w-0 flex-1 truncate font-medium">{s.name}</span>
+              <span className="text-ink-3 shrink-0 text-xs">{s.person_count} people</span>
             </label>
           ))}
           {unavailable.length > 0 && (
-            <div className="mt-1 rounded-md border border-[#E7C9B8] bg-[#FBF3EE] px-3 py-2 text-xs text-[#8A4B2F]">
+            <div className="border-clay-line bg-clay-tint text-clay-ink mt-1 rounded-md border px-3 py-2 text-xs">
               {unavailable.map((s) => s.name).join(', ')} {unavailable.length === 1 ? 'is' : 'are'}{' '}
               no longer available to you. Saving will remove{' '}
               {unavailable.length === 1 ? 'it' : 'them'} from this view.
@@ -131,15 +131,13 @@ export function CombinedSourcesPanel({
         </div>
       )}
 
-      {selected.length === 1 && (
-        <p className="text-xs text-[#A65F46]">Choose at least one more tree.</p>
-      )}
+      {selected.length === 1 && <p className="text-clay text-xs">Choose at least one more tree.</p>}
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryButton disabled={saving || selected.length < 2} onClick={() => void save()}>
           {saving && <Loader2 className="size-4 animate-spin" />}
           Save Source Trees
         </PrimaryButton>
-        <span className="text-xs text-[#8C8782]">
+        <span className="text-ink-3 text-xs">
           {selected.length} {selected.length === 1 ? 'tree' : 'trees'} selected
         </span>
       </div>

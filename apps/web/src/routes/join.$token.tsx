@@ -37,14 +37,14 @@ function JoinPage() {
 
   const next = { next: `/join/${token}` };
   return (
-    <main className="flex min-h-svh items-center justify-center bg-[#F5F2E9] p-6">
-      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-[#DAD6C9] bg-[#FBFAF5] p-8 text-center">
+    <main className="bg-paper-2 flex min-h-svh items-center justify-center p-6">
+      <div className="border-line bg-paper-3 flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border p-8 text-center">
         {error ? (
           <>
             <h1 className="font-['Playfair_Display_Variable'] text-2xl font-semibold">
               This link doesn’t work
             </h1>
-            <p className="text-[#5E5954]">{error}. Ask whoever sent it for a new one.</p>
+            <p className="text-ink-2">{error}. Ask whoever sent it for a new one.</p>
           </>
         ) : (
           <>
@@ -52,7 +52,7 @@ function JoinPage() {
               {invite ? `You’re invited to ${invite.tree_name}` : 'Opening your invitation…'}
             </h1>
             {invite && (
-              <p className="text-[#5E5954]">
+              <p className="text-ink-2">
                 {invite.role === 'admin'
                   ? 'You can add people, photos and stories.'
                   : 'You can explore the tree and join the family chat.'}
@@ -72,14 +72,14 @@ function JoinPage() {
                 <Link
                   to="/signup"
                   search={next}
-                  className="inline-flex h-9 items-center rounded-lg bg-[#2F5D4A] px-4 text-sm font-semibold text-[#F5F2E9]"
+                  className="bg-brand text-on-solid inline-flex h-9 items-center rounded-lg px-4 text-sm font-semibold"
                 >
                   Create an account
                 </Link>
                 <Link
                   to="/login"
                   search={next}
-                  className="inline-flex h-9 items-center rounded-lg border border-[#DAD6C9] bg-white px-4 text-sm font-medium"
+                  className="border-line bg-surface inline-flex h-9 items-center rounded-lg border px-4 text-sm font-medium"
                 >
                   Sign in
                 </Link>

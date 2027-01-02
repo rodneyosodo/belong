@@ -101,9 +101,9 @@ export function CombinedPersonSection({
   };
 
   return (
-    <section className="flex flex-col gap-2 rounded-xl border border-[#D6D0BE] bg-white p-3">
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#5E5954]">
-        <CombineIcon className="size-3.5 text-[#2F5D4A]" />
+    <section className="border-line-4 bg-surface flex flex-col gap-2 rounded-xl border p-3">
+      <h3 className="text-ink-2 flex items-center gap-1.5 text-xs font-semibold">
+        <CombineIcon className="text-brand-ink size-3.5" />
         Combined from {origins.length} {origins.length === 1 ? 'tree' : 'trees'}
       </h3>
       <ul className="flex flex-col gap-1">
@@ -111,7 +111,7 @@ export function CombinedPersonSection({
           <li key={`${origin.tree_id}-${origin.person_id}`} className="flex items-center gap-2">
             <a
               href={`/tree/${origin.tree_id}?person=${origin.person_id}`}
-              className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-[#2F5D4A] hover:underline"
+              className="text-brand-ink flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium hover:underline"
               title={`Open in ${origin.tree_name}`}
             >
               <GitBranchIcon className="size-3.5 shrink-0" />
@@ -119,7 +119,7 @@ export function CombinedPersonSection({
               <ExternalLinkIcon className="size-3 shrink-0" />
             </a>
             {origin.person_id === person.id ? (
-              <span className="shrink-0 rounded-full bg-[#ECEAE1] px-2 py-0.5 text-[10px] font-medium text-[#5E5954]">
+              <span className="bg-surface-3 text-ink-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
                 Primary
               </span>
             ) : (
@@ -129,7 +129,7 @@ export function CombinedPersonSection({
                   type="button"
                   disabled={busy}
                   onClick={() => void separate(origin.person_id)}
-                  className="shrink-0 text-[11px] font-medium text-[#8C8782] hover:text-[#A65F46] disabled:opacity-50"
+                  className="text-ink-3 hover:text-clay shrink-0 text-[11px] font-medium disabled:opacity-50"
                 >
                   Not the same
                 </button>
@@ -138,22 +138,22 @@ export function CombinedPersonSection({
           </li>
         ))}
       </ul>
-      <p className="text-xs leading-relaxed text-[#8C8782]">
+      <p className="text-ink-3 text-xs leading-relaxed">
         This combined view is read-only. Open a source tree to edit someone.
       </p>
       {isOwner && allCandidates.length > 0 && (
         <div className="flex flex-col gap-2 pt-1">
-          <span className="flex items-center gap-1.5 text-xs font-medium text-[#5E5954]">
+          <span className="text-ink-2 flex items-center gap-1.5 text-xs font-medium">
             <Link2Icon className="size-3.5" /> Same person in another tree?
           </span>
           <div className="relative">
-            <SearchIcon className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-3.5 text-[#8C8782]" />
+            <SearchIcon className="text-ink-3 pointer-events-none absolute inset-y-0 left-2.5 my-auto size-3.5" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search people or trees…"
               aria-label="Search people to link"
-              className="h-8 w-full rounded-lg border border-[#DAD6C9] bg-white pr-2.5 pl-8 text-xs text-[#2D2926] outline-none placeholder:text-[#8C8782] focus-visible:border-[#2F5D4A] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/25"
+              className="border-line bg-surface text-ink placeholder:text-ink-3 focus-visible:border-brand-ink focus-visible:ring-brand-ink/25 h-8 w-full rounded-lg border pr-2.5 pl-8 text-xs outline-none focus-visible:ring-2"
             />
           </div>
           <select
@@ -161,7 +161,7 @@ export function CombinedPersonSection({
             value=""
             disabled={busy}
             onChange={(e) => void link(e.target.value)}
-            className="h-9 w-full rounded-lg border border-[#DAD6C9] bg-white px-2.5 text-sm text-[#2D2926] outline-none focus-visible:border-[#2F5D4A] focus-visible:ring-2 focus-visible:ring-[#2F5D4A]/25 disabled:opacity-50"
+            className="border-line bg-surface text-ink focus-visible:border-brand-ink focus-visible:ring-brand-ink/25 h-9 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-2 disabled:opacity-50"
           >
             <option value="">Choose someone…</option>
             {candidates.length === 0 && (

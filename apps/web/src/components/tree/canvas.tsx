@@ -77,7 +77,7 @@ const ShapeLine = memo(function ShapeLine({ data }: EdgeProps<ShapeEdge>) {
       <path d={path} fill="none" stroke="transparent" strokeWidth={18} pointerEvents="stroke" />
       {heart && (
         <g transform={`translate(${heart.x} ${heart.y})`} pointerEvents="all">
-          <circle r={10} fill="#fff" stroke={color} strokeWidth={data.lit ? 2.5 : 1.5} />
+          <circle r={10} fill="var(--surface)" stroke={color} strokeWidth={data.lit ? 2.5 : 1.5} />
           <path
             transform="translate(-5.4 -5) scale(.45)"
             fill={color}
@@ -351,6 +351,7 @@ export function Canvas({
   return (
     <CardActionsContext value={actions}>
       <ReactFlow
+        style={{ backgroundColor: 'var(--paper)' }}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -390,10 +391,10 @@ export function Canvas({
         fitViewOptions={{ padding: 0.15, maxZoom: 1.1 }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={26} size={1.5} color="#C9C3B3" />
+        <Background variant={BackgroundVariant.Dots} gap={26} size={1.5} color="var(--line-4)" />
         <Panel position="bottom-left" className="!m-3 flex flex-col items-start gap-2">
           {layers && (
-            <fieldset className="flex flex-col gap-1.5 rounded-xl border border-[#DAD6C9] bg-white p-3 text-sm shadow-md">
+            <fieldset className="border-line bg-surface flex flex-col gap-1.5 rounded-xl border p-3 text-sm shadow-md">
               <legend className="sr-only">Show on cards</legend>
               {(['photos', 'dates', 'ages', 'clans', 'pets'] as const).map((key) => (
                 <label key={key} className="flex items-center gap-2 capitalize">
@@ -401,7 +402,7 @@ export function Canvas({
                     type="checkbox"
                     checked={show[key]}
                     onChange={(e) => setShow({ ...show, [key]: e.target.checked })}
-                    className="size-4 accent-[#2F5D4A]"
+                    className="accent-brand size-4"
                   />
                   {key}
                 </label>
@@ -424,7 +425,7 @@ export function Canvas({
             <IconButton label="Fit to screen" onClick={fit}>
               <MaximizeIcon className="size-4" />
             </IconButton>
-            <span className="mx-1 h-5 w-px bg-[#DAD6C9] max-md:hidden" />
+            <span className="bg-line mx-1 h-5 w-px max-md:hidden" />
             <IconButton
               label={selected ? 'Focus on this branch' : 'Select someone to focus on their branch'}
               className="max-md:hidden"
@@ -453,7 +454,7 @@ export function Canvas({
               <div
                 role="radiogroup"
                 aria-label="Arrangement"
-                className="ml-1 flex rounded-lg bg-[#F5F2E9] p-0.5"
+                className="bg-paper-2 ml-1 flex rounded-lg p-0.5"
               >
                 {LAYOUTS.map((l) => (
                   <button
@@ -466,7 +467,7 @@ export function Canvas({
                       const fresh = l.mode === 'FREE' && Object.keys(tree.saved ?? {}).length === 0;
                       setLayout(l.mode, fresh ? autoLayout(family, 'TB') : undefined);
                     }}
-                    className="rounded-md px-2 py-1 text-xs font-medium text-[#5E5954] aria-checked:bg-white aria-checked:text-[#2D2926] aria-checked:shadow-sm pointer-coarse:py-2.5"
+                    className="text-ink-2 aria-checked:bg-surface aria-checked:text-ink rounded-md px-2 py-1 text-xs font-medium aria-checked:shadow-sm pointer-coarse:py-2.5"
                   >
                     {l.label}
                   </button>
@@ -502,9 +503,10 @@ export function Canvas({
           <MiniMap
             pannable
             zoomable
-            className="!mb-[72px] !hidden overflow-hidden rounded-2xl border border-[#E3DED0] shadow-md md:!block"
+            className="border-line-3 !mb-[72px] !hidden overflow-hidden rounded-2xl border shadow-md md:!block"
             nodeColor={(n) => (n as PersonNode).data.color}
-            maskColor="rgba(236,234,225,.6)"
+            bgColor="var(--surface)"
+            maskColor="color-mix(in srgb, var(--surface-3) 60%, transparent)"
           />
         )}
       </ReactFlow>
@@ -543,7 +545,7 @@ function Search({ onPick }: { onPick: (id: string) => void }) {
   return (
     <div className="relative max-md:w-11 max-md:has-[input:focus]:static">
       <div className="relative w-9 transition-[width] focus-within:w-52 motion-reduce:transition-none max-md:focus-within:absolute max-md:focus-within:inset-1 max-md:focus-within:z-10 max-md:focus-within:!h-auto max-md:focus-within:!w-auto md:has-[input:not(:placeholder-shown)]:w-52 pointer-coarse:w-11">
-        <SearchIcon className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-4 text-[#8C8782]" />
+        <SearchIcon className="text-ink-3 pointer-events-none absolute inset-y-0 left-2.5 my-auto size-4" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -554,31 +556,29 @@ function Search({ onPick }: { onPick: (id: string) => void }) {
           placeholder="Find someone"
           aria-label="Find someone"
           title="Find someone"
-          className={`${inputClass} cursor-pointer border-transparent pl-8 not-focus:placeholder:text-transparent hover:bg-[#F1EEE5] focus:cursor-text focus:hover:bg-white max-md:focus:h-full`}
+          className={`${inputClass} hover:bg-surface-2 focus:hover:bg-surface cursor-pointer border-transparent pl-8 not-focus:placeholder:text-transparent focus:cursor-text max-md:focus:h-full`}
         />
       </div>
       {query.trim() && (
-        <ul className="absolute bottom-full left-0 mb-3 w-64 overflow-hidden rounded-xl border border-[#DDD8CA] bg-white shadow-lg">
+        <ul className="border-line-2 bg-surface absolute bottom-full left-0 mb-3 w-64 overflow-hidden rounded-xl border shadow-lg">
           {matches.map((p) => (
             <li key={p.id}>
               <button
                 type="button"
                 onClick={() => pick(p.id)}
-                className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-[#F5F2E9]"
+                className="hover:bg-paper-2 flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm"
               >
                 <Portrait person={p} className="size-7 text-[10px]" />
                 <span className="min-w-0">
-                  <span title={nameOf(p)} className="block truncate font-medium text-[#2D2926]">
+                  <span title={nameOf(p)} className="text-ink block truncate font-medium">
                     {nameOf(p)}
                   </span>
-                  <span className="block text-xs text-[#8C8782]">{lifespan(p)}</span>
+                  <span className="text-ink-3 block text-xs">{lifespan(p)}</span>
                 </span>
               </button>
             </li>
           ))}
-          {matches.length === 0 && (
-            <li className="px-3 py-2 text-sm text-[#8C8782]">No one found</li>
-          )}
+          {matches.length === 0 && <li className="text-ink-3 px-3 py-2 text-sm">No one found</li>}
         </ul>
       )}
     </div>

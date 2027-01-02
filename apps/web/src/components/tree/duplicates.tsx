@@ -101,17 +101,17 @@ export function DuplicatesDialog({
         {found?.slice(0, 50).map((d) => (
           <li
             key={pairKey(d.a.id, d.b.id)}
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-[#DAD6C9] bg-white p-3"
+            className="border-line bg-surface flex flex-wrap items-center gap-3 rounded-xl border p-3"
           >
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               {[d.a, d.b].map((p) => (
                 <div key={p.id} className="flex items-center gap-2 text-sm">
                   <Portrait person={p} className="size-7 text-[10px]" />
-                  <span className="min-w-0 font-medium text-[#2D2926]">{nameOf(p)}</span>
-                  <span className="shrink-0 text-xs text-[#5E5954]">{lifespan(p)}</span>
+                  <span className="text-ink min-w-0 font-medium">{nameOf(p)}</span>
+                  <span className="text-ink-2 shrink-0 text-xs">{lifespan(p)}</span>
                 </div>
               ))}
-              <p className="text-xs text-[#5E5954]">{d.reasons.join(', ')}</p>
+              <p className="text-ink-2 text-xs">{d.reasons.join(', ')}</p>
             </div>
             <div className="flex gap-2">
               <SoftButton
@@ -132,7 +132,7 @@ export function DuplicatesDialog({
         ))}
       </ul>
       {found && found.length > 50 && (
-        <p className="text-xs text-[#5E5954]">Showing the 50 most likely of {found.length}.</p>
+        <p className="text-ink-2 text-xs">Showing the 50 most likely of {found.length}.</p>
       )}
     </Modal>
   );
@@ -192,13 +192,13 @@ function MergeDialog({
   };
 
   const option = (f: string, choice: Choice, label: React.ReactNode) => (
-    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#DAD6C9] bg-white p-2 text-sm has-checked:border-[#2F5D4A] has-checked:bg-[#2F5D4A]/10">
+    <label className="border-line bg-surface has-checked:border-brand has-checked:bg-brand/10 flex cursor-pointer items-start gap-2 rounded-lg border p-2 text-sm">
       <input
         type="radio"
         name={f}
         checked={choiceOf(f) === choice}
         onChange={() => setChoices({ ...choices, [f]: choice })}
-        className="mt-0.5 size-4 shrink-0 accent-[#2F5D4A]"
+        className="accent-brand mt-0.5 size-4 shrink-0"
       />
       <span className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap">{label}</span>
     </label>
@@ -223,9 +223,9 @@ function MergeDialog({
             <div key={p.id} className="flex min-w-0 items-start gap-2.5">
               <Portrait person={p} className="size-11" />
               <div className="min-w-0 text-sm">
-                <p className="font-semibold break-words text-[#2D2926]">{nameOf(p)}</p>
-                <p className="text-xs text-[#5E5954]">{lifespan(p) || 'No dates'}</p>
-                <p className="text-xs text-[#5E5954]">
+                <p className="text-ink font-semibold break-words">{nameOf(p)}</p>
+                <p className="text-ink-2 text-xs">{lifespan(p) || 'No dates'}</p>
+                <p className="text-ink-2 text-xs">
                   {relatives.length > 0
                     ? `With ${relatives.map((l) => l.person.first_name || nameOf(l.person)).join(', ')}`
                     : 'No relatives yet'}
@@ -236,11 +236,11 @@ function MergeDialog({
         })}
       </div>
       {conflicts.length > 0 && (
-        <p className="text-sm font-medium text-[#2D2926]">These differ. Choose what to keep:</p>
+        <p className="text-ink text-sm font-medium">These differ. Choose what to keep:</p>
       )}
       {conflicts.map(({ f, label, x, y }) => (
         <fieldset key={f} className="grid grid-cols-2 gap-2">
-          <legend className="mb-1 text-xs font-medium text-[#5E5954]">{label}</legend>
+          <legend className="text-ink-2 mb-1 text-xs font-medium">{label}</legend>
           {option(
             f,
             'a',
@@ -257,7 +257,7 @@ function MergeDialog({
         </fieldset>
       ))}
       {gained.length > 0 && (
-        <p className="text-sm text-[#5E5954]">
+        <p className="text-ink-2 text-sm">
           Filled in from the other card: {gained.map(({ label }) => label.toLowerCase()).join(', ')}
           .
         </p>

@@ -90,12 +90,12 @@ export function CustomFieldsPanel({ treeId }: { treeId: string }) {
   };
 
   return (
-    <Card className="border-[#D6D0BE] shadow-sm">
+    <Card className="border-line-4 shadow-sm">
       <CardHeader>
-        <CardTitle className="font-['Playfair_Display'] text-lg font-semibold text-[#2D2926]">
+        <CardTitle className="text-ink font-['Playfair_Display'] text-lg font-semibold">
           Custom fields
         </CardTitle>
-        <CardDescription className="text-sm text-[#5E5954]">
+        <CardDescription className="text-ink-2 text-sm">
           Add details that matter to this family. Each one appears on every person’s profile and
           travels with GEDCOM export and import.
         </CardDescription>
@@ -103,7 +103,7 @@ export function CustomFieldsPanel({ treeId }: { treeId: string }) {
       <CardContent className="flex flex-col gap-5">
         <form
           onSubmit={add}
-          className="flex flex-col gap-3 rounded-xl border border-[#D6D0BE] bg-[#FBFAF5] p-3"
+          className="border-line-4 bg-paper-3 flex flex-col gap-3 rounded-xl border p-3"
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -134,9 +134,9 @@ export function CustomFieldsPanel({ treeId }: { treeId: string }) {
         </form>
 
         {fields === null ? (
-          <p className="text-sm text-[#8C8782]">Loading fields…</p>
+          <p className="text-ink-3 text-sm">Loading fields…</p>
         ) : fields.length === 0 ? (
-          <p className="text-sm text-[#8C8782]">
+          <p className="text-ink-3 text-sm">
             No custom fields yet. Built-in details like clan, nickname and education stay available
             for everyone.
           </p>
@@ -144,7 +144,7 @@ export function CustomFieldsPanel({ treeId }: { treeId: string }) {
           <ul className="flex flex-col gap-2">
             {fields.map((field) =>
               editing?.id === field.id ? (
-                <li key={field.id} className="rounded-xl border border-[#7D6B3D]/40 bg-white p-3">
+                <li key={field.id} className="border-olive/40 bg-surface rounded-xl border p-3">
                   <form onSubmit={saveEdit} className="flex flex-col gap-3">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="flex flex-col gap-1.5">
@@ -179,12 +179,12 @@ export function CustomFieldsPanel({ treeId }: { treeId: string }) {
               ) : (
                 <li
                   key={field.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-[#D6D0BE] bg-white px-3 py-2.5"
+                  className="border-line-4 bg-surface flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="font-medium text-[#2D2926]">{field.label}</p>
-                    {field.hint && <p className="text-xs text-[#8C8782]">{field.hint}</p>}
-                    <p className="mt-0.5 font-mono text-[11px] text-[#8C8782]">
+                    <p className="text-ink font-medium">{field.label}</p>
+                    {field.hint && <p className="text-ink-3 text-xs">{field.hint}</p>}
+                    <p className="text-ink-3 mt-0.5 font-mono text-[11px]">
                       GEDCOM type: {field.key}
                     </p>
                   </div>

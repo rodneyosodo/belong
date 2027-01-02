@@ -26,7 +26,7 @@ function ShellLayout() {
       {session && <AppSidebar collapsible={kind === 'tree' ? 'offcanvas' : 'icon'} />}
       <SidebarInset className="h-svh min-w-0 overflow-y-auto">
         {guest && (
-          <p className="flex shrink-0 flex-wrap justify-center gap-x-2 bg-[#2D2926] px-4 py-2 text-center text-sm text-[#F5F2E9]">
+          <p className="bg-ink-solid text-on-solid flex shrink-0 flex-wrap justify-center gap-x-2 px-4 py-2 text-center text-sm">
             You’re a guest, so this tree is only reachable from this browser.
             <Link to="/signup" className="font-semibold underline">
               Create an account to keep it

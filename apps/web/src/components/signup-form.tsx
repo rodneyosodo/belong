@@ -14,21 +14,21 @@ import { env } from '@/lib/env';
 
 function LeftPanel() {
   return (
-    <div className="relative hidden w-1/2 flex-col items-center justify-center bg-[#2D2926] p-16 lg:flex">
+    <div className="bg-ink-solid relative hidden w-1/2 flex-col items-center justify-center p-16 lg:flex">
       <div className="flex w-full max-w-[480px] flex-col gap-10">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2F5D4A]">
-              <LucideGitBranch className="size-6 text-[#F5F2E9]" />
+            <div className="bg-brand flex h-11 w-11 items-center justify-center rounded-xl">
+              <LucideGitBranch className="text-on-solid size-6" />
             </div>
-            <span className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#F5F2E9]">
+            <span className="text-on-solid font-['Playfair_Display_Variable'] text-[28px] font-semibold">
               Belong
             </span>
           </div>
-          <h1 className="font-['Playfair_Display_Variable'] text-4xl leading-tight font-semibold text-[#F5F2E9]">
+          <h1 className="text-on-solid font-['Playfair_Display_Variable'] text-4xl leading-tight font-semibold">
             Start your family tree.
           </h1>
-          <p className="text-base leading-relaxed text-[#8C8782]">
+          <p className="text-ink-3 text-base leading-relaxed">
             Join Belong to build, visualize, and share your family tree. Collaborate with relatives
             and preserve your heritage for generations to come.
           </p>
@@ -46,10 +46,10 @@ function LeftPanel() {
 function Feature({ icon: Icon, text }: { icon: React.ElementType; text: string }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex size-9 items-center justify-center rounded-lg bg-[#3D3531]">
-        <Icon className="size-[18px] text-[#2F5D4A]" />
+      <div className="bg-ink-solid-2 flex size-9 items-center justify-center rounded-lg">
+        <Icon className="text-brand-ink size-[18px]" />
       </div>
-      <span className="text-sm text-[#A3A3A3]">{text}</span>
+      <span className="text-on-solid-muted text-sm">{text}</span>
     </div>
   );
 }
@@ -71,7 +71,7 @@ function SsoSection() {
                 callbackURL: window.location.origin + nextPath(),
               })
             }
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#DAD6C9] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#ECEAE1]"
+            className="border-line bg-surface text-ink hover:bg-surface-3 flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border text-sm font-medium transition-colors"
           >
             <span className="text-base font-bold text-[#4285F4]">G</span>
             Continue with Google
@@ -86,7 +86,7 @@ function SsoSection() {
                 callbackURL: window.location.origin + nextPath(),
               })
             }
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#DAD6C9] bg-white text-sm font-medium text-[#2D2926] transition-colors hover:bg-[#ECEAE1]"
+            className="border-line bg-surface text-ink hover:bg-surface-3 flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border text-sm font-medium transition-colors"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-[18px]">
               <path
@@ -99,9 +99,9 @@ function SsoSection() {
         )}
       </div>
       <div className="flex items-center gap-4">
-        <Separator className="flex-1 bg-[#DAD6C9]" />
-        <span className="text-xs text-[#8C8782]">or</span>
-        <Separator className="flex-1 bg-[#DAD6C9]" />
+        <Separator className="bg-line flex-1" />
+        <span className="text-ink-3 text-xs">or</span>
+        <Separator className="bg-line flex-1" />
       </div>
     </>
   );
@@ -149,13 +149,13 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div className={cn('flex min-h-svh', className)} {...props}>
       <LeftPanel />
-      <div className="flex flex-1 items-center justify-center bg-[#F5F2E9] p-6 md:p-16">
+      <div className="bg-paper-2 flex flex-1 items-center justify-center p-6 md:p-16">
         <div className="flex w-full max-w-[400px] flex-col gap-8">
           <div className="flex flex-col gap-2">
-            <h2 className="font-['Playfair_Display_Variable'] text-[28px] font-semibold text-[#2D2926]">
+            <h2 className="text-ink font-['Playfair_Display_Variable'] text-[28px] font-semibold">
               Create an account
             </h2>
-            <p className="text-sm text-[#5E5954]">Get started with Belong for free</p>
+            <p className="text-ink-2 text-sm">Get started with Belong for free</p>
           </div>
 
           <SsoSection />
@@ -163,7 +163,7 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
           <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="first-name" className="text-[13px] font-medium text-[#2D2926]">
+                <Label htmlFor="first-name" className="text-ink text-[13px] font-medium">
                   First name
                 </Label>
                 <Input
@@ -171,11 +171,11 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="first-name"
                   placeholder="John"
                   required
-                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="border-line bg-surface text-ink placeholder:text-ink-3 h-11 rounded-lg px-3 text-sm"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="last-name" className="text-[13px] font-medium text-[#2D2926]">
+                <Label htmlFor="last-name" className="text-ink text-[13px] font-medium">
                   Last name
                 </Label>
                 <Input
@@ -183,12 +183,12 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="last-name"
                   placeholder="Doe"
                   required
-                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="border-line bg-surface text-ink placeholder:text-ink-3 h-11 rounded-lg px-3 text-sm"
                 />
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="email" className="text-[13px] font-medium text-[#2D2926]">
+              <Label htmlFor="email" className="text-ink text-[13px] font-medium">
                 Email
               </Label>
               <Input
@@ -197,11 +197,11 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                 type="email"
                 placeholder="m@example.com"
                 required
-                className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                className="border-line bg-surface text-ink placeholder:text-ink-3 h-11 rounded-lg px-3 text-sm"
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password" className="text-[13px] font-medium text-[#2D2926]">
+              <Label htmlFor="password" className="text-ink text-[13px] font-medium">
                 Password
               </Label>
               <div className="relative">
@@ -210,19 +210,19 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 pr-10 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="border-line bg-surface text-ink placeholder:text-ink-3 h-11 rounded-lg px-3 pr-10 text-sm"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
-                  className="absolute top-1/2 right-0 -translate-y-1/2 p-3 text-[#8C8782] hover:text-[#2D2926]"
+                  className="text-ink-3 hover:text-ink absolute top-1/2 right-0 -translate-y-1/2 p-3"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="confirm-password" className="text-[13px] font-medium text-[#2D2926]">
+              <Label htmlFor="confirm-password" className="text-ink text-[13px] font-medium">
                 Confirm password
               </Label>
               <div className="relative">
@@ -231,12 +231,12 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
                   name="confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
-                  className="h-11 rounded-lg border-[#DAD6C9] bg-white px-3 pr-10 text-sm text-[#2D2926] placeholder:text-[#8C8782]"
+                  className="border-line bg-surface text-ink placeholder:text-ink-3 h-11 rounded-lg px-3 pr-10 text-sm"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((s) => !s)}
-                  className="absolute top-1/2 right-0 -translate-y-1/2 p-3 text-[#8C8782] hover:text-[#2D2926]"
+                  className="text-ink-3 hover:text-ink absolute top-1/2 right-0 -translate-y-1/2 p-3"
                 >
                   {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -245,16 +245,16 @@ export function SignupForm({ className, ...props }: React.ComponentProps<'div'>)
             <Button
               type="submit"
               disabled={loading}
-              className="h-11 rounded-lg bg-[#2F5D4A] text-sm font-semibold text-[#F5F2E9] hover:bg-[#264C3C]"
+              className="bg-brand text-on-solid hover:bg-brand-hover h-11 rounded-lg text-sm font-semibold"
             >
               {loading && <Loader2 className="mr-2 size-4 animate-spin" />}
               Create account
             </Button>
           </form>
 
-          <p className="text-center text-[13px] text-[#5E5954]">
+          <p className="text-ink-2 text-center text-[13px]">
             Already have an account?{' '}
-            <button type="button" className="font-semibold text-[#2F5D4A] hover:underline">
+            <button type="button" className="text-brand-ink font-semibold hover:underline">
               <Link to="/login" search={(prev) => prev}>
                 Sign in
               </Link>

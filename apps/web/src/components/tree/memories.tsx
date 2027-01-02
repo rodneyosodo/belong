@@ -135,7 +135,7 @@ export function MediaTile({ media, onDelete }: { media: Media; onDelete?: () => 
             src={src}
             alt={media.name}
             loading="lazy"
-            className="aspect-square w-full rounded-lg border border-[#DAD6C9] object-cover"
+            className="border-line aspect-square w-full rounded-lg border object-cover"
           />
         </a>
       ) : kind === 'audio' ? (
@@ -149,7 +149,7 @@ export function MediaTile({ media, onDelete }: { media: Media; onDelete?: () => 
           href={src}
           target="_blank"
           rel="noreferrer"
-          className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-[#DAD6C9] bg-white p-2 text-xs text-[#5E5954]"
+          className="border-line bg-surface text-ink-2 flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border p-2 text-xs"
         >
           <FileIcon className="size-5" />
           <span className="line-clamp-2 w-full text-center break-words">{media.name}</span>
@@ -160,7 +160,7 @@ export function MediaTile({ media, onDelete }: { media: Media; onDelete?: () => 
           type="button"
           aria-label={`Delete ${media.name}`}
           onClick={() => confirm(`Delete ${media.name}?`) && onDelete()}
-          className="absolute top-1 right-1 rounded-md bg-white/90 p-1 text-[#5E5954] shadow-sm hover:text-red-600 md:opacity-0 md:group-hover/media:opacity-100 md:focus-visible:opacity-100"
+          className="bg-surface/90 text-ink-2 absolute top-1 right-1 rounded-md p-1 shadow-sm hover:text-red-600 md:opacity-0 md:group-hover/media:opacity-100 md:focus-visible:opacity-100"
         >
           <Trash2Icon className="size-3.5" />
         </button>
@@ -277,7 +277,7 @@ export function MemoryDialog({
           )}
         </Field>
         <div>
-          <p className="mb-1 text-xs font-medium text-[#5E5954]">Who was there</p>
+          <p className="text-ink-2 mb-1 text-xs font-medium">Who was there</p>
           <PeoplePicker people={tree.family.persons} value={ids} onChange={setIds} />
         </div>
         <Field label="Photos and files" hint="Photos, PDF, text, audio or video, up to 10 MB each">
@@ -288,7 +288,7 @@ export function MemoryDialog({
               multiple
               accept={FILE_TYPES}
               onChange={(e) => setFiles([...(e.target.files ?? [])])}
-              className="text-sm text-[#5E5954] file:mr-3 file:rounded-lg file:border file:border-solid file:border-[#DAD6C9] file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium"
+              className="text-ink-2 file:border-line file:bg-surface text-sm file:mr-3 file:rounded-lg file:border file:border-solid file:px-3 file:py-1.5 file:text-sm file:font-medium"
             />
           )}
         </Field>
@@ -326,20 +326,20 @@ export function TimelineEntry({
   const Icon = entry.icon;
   if (!memory) {
     return (
-      <li className="flex items-center gap-3 py-1.5 text-sm text-[#5E5954]">
-        <Icon className="size-4 shrink-0 text-[#B9AF8F]" />
+      <li className="text-ink-2 flex items-center gap-3 py-1.5 text-sm">
+        <Icon className="text-ink-5 size-4 shrink-0" />
         <span className="min-w-0 flex-1">{entry.title}</span>
         <time className="shrink-0 text-xs">{formatDate(entry.date)}</time>
       </li>
     );
   }
   return (
-    <li className="rounded-xl border border-[#DAD6C9] bg-white p-4">
+    <li className="border-line bg-surface rounded-xl border p-4">
       <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 size-4 shrink-0 text-[#2F5D4A]" />
+        <Icon className="text-brand-ink mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-[#2D2926]">{memory.title}</h3>
-          <p className="text-xs text-[#8C8782]">
+          <h3 className="text-ink font-semibold">{memory.title}</h3>
+          <p className="text-ink-3 text-xs">
             {[formatDate(memory.date), memory.author && `added by ${memory.author}`]
               .filter(Boolean)
               .join(' · ')}
@@ -372,9 +372,7 @@ export function TimelineEntry({
         )}
       </div>
       {memory.body && (
-        <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-[#2D2926]">
-          {memory.body}
-        </p>
+        <p className="text-ink mt-2 text-sm leading-relaxed whitespace-pre-wrap">{memory.body}</p>
       )}
       {files.length > 0 && (
         <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">
@@ -439,7 +437,7 @@ export function Stories({ onPerson }: { onPerson: (id: string) => void }) {
         </div>
         {view === 'timeline' && (
           <div className="relative min-w-40 flex-1">
-            <SearchIcon className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-4 text-[#8C8782]" />
+            <SearchIcon className="text-ink-3 pointer-events-none absolute inset-y-0 left-2.5 my-auto size-4" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -532,17 +530,17 @@ function Birthdays({ people, onPerson }: { people: Person[]; onPerson: (id: stri
     );
   }
   return (
-    <ul className="divide-y divide-[#ECEAE1] rounded-xl border border-[#DAD6C9] bg-white">
+    <ul className="divide-surface-3 border-line bg-surface divide-y rounded-xl border">
       {upcoming.map(({ p, next, turns }) => {
         const days = Math.round((next.getTime() - today.getTime()) / 86_400_000);
         return (
           <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
             <PersonChip person={p} onClick={() => onPerson(p.id)} />
-            <span className="text-[#5E5954]">{isPet(p) ? `${turns}` : `turns ${turns}`}</span>
-            <span className="ml-auto text-[#5E5954]">
+            <span className="text-ink-2">{isPet(p) ? `${turns}` : `turns ${turns}`}</span>
+            <span className="text-ink-2 ml-auto">
               {next.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}
             </span>
-            <span className="w-20 text-right text-xs text-[#8C8782]">
+            <span className="text-ink-3 w-20 text-right text-xs">
               {days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}
             </span>
           </li>

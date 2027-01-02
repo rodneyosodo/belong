@@ -42,16 +42,16 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
         </Empty>
       )}
       {places.map((place) => (
-        <article key={place.id} className="rounded-xl border border-[#DAD6C9] bg-white p-4 md:p-5">
+        <article key={place.id} className="border-line bg-surface rounded-xl border p-4 md:p-5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h3 className="font-semibold text-[#2D2926]">{place.name}</h3>
+              <h3 className="text-ink font-semibold">{place.name}</h3>
               {place.address && (
                 <a
                   href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place.address)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex max-w-full items-center gap-1 text-sm text-[#5E5954] hover:underline"
+                  className="text-ink-2 inline-flex max-w-full items-center gap-1 text-sm hover:underline"
                 >
                   <span className="min-w-0">{place.address}</span>
                   <ExternalLinkIcon className="size-3 shrink-0" />
@@ -81,7 +81,7 @@ export function Places({ onPerson }: { onPerson: (id: string) => void }) {
             )}
           </div>
           {place.notes && (
-            <p className="mt-2 text-sm whitespace-pre-wrap text-[#5E5954]">{place.notes}</p>
+            <p className="text-ink-2 mt-2 text-sm whitespace-pre-wrap">{place.notes}</p>
           )}
           <Stays residences={place.residences} onPerson={onPerson} />
         </article>
@@ -128,9 +128,9 @@ function Stays({
           >
             <PersonChip person={person} onClick={() => onPerson(person.id)} />
             {from === undefined ? (
-              <span className="text-xs text-[#8C8782]">Dates not known</span>
+              <span className="text-ink-3 text-xs">Dates not known</span>
             ) : (
-              <div className="relative h-6 rounded-md bg-[#F5F2E9]">
+              <div className="bg-paper-2 relative h-6 rounded-md">
                 <div
                   title={`${nameOf(person)}: ${formatDate(r.from_date)} – ${formatDate(r.to_date) || to}`}
                   className="absolute inset-y-0 flex min-w-1.5 items-center overflow-hidden rounded-md px-2 text-[11px] font-medium whitespace-nowrap text-white"
@@ -148,7 +148,7 @@ function Stays({
         ))}
       </ul>
       {known.length > 0 && (
-        <div className="mt-1 flex justify-between text-[11px] text-[#8C8782] sm:ml-[162px]">
+        <div className="text-ink-3 mt-1 flex justify-between text-[11px] sm:ml-[162px]">
           <span>{start}</span>
           <span>{end}</span>
         </div>
@@ -225,7 +225,7 @@ function PlaceDialog({ place, onClose }: { place?: Place; onClose: () => void })
           )}
         </Field>
         <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-[#5E5954]">Who lived there</p>
+          <p className="text-ink-2 text-xs font-medium">Who lived there</p>
           {residences.map((r, i) => (
             <div
               key={i}

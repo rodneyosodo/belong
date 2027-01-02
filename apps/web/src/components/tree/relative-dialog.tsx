@@ -263,7 +263,7 @@ export function RelativeDialog({
           </Field>
         )}
         {isSibling && parents.length === 0 && (
-          <p className="text-xs text-[#8C8782]">
+          <p className="text-ink-3 text-xs">
             Add their parents later and siblings will line up under them.
           </p>
         )}

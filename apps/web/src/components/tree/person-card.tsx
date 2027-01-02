@@ -65,12 +65,12 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
   return (
     <div
       className={cn(
-        'group relative flex flex-col items-center rounded-[18px] border-[1.5px] bg-white px-2 pt-2.5 pb-2 text-center shadow-[0_1px_2px_rgba(45,41,38,.07),0_8px_22px_-6px_rgba(45,41,38,.14)] transition-[opacity,box-shadow] duration-200 hover:shadow-[0_2px_4px_rgba(45,41,38,.08),0_16px_32px_-8px_rgba(45,41,38,.22)]',
+        'group relative flex flex-col items-center rounded-[18px] border-[1.5px] bg-surface px-2 pt-2.5 pb-2 text-center shadow-[0_1px_2px_rgba(45,41,38,.07),0_8px_22px_-6px_rgba(45,41,38,.14)] transition-[opacity,box-shadow] duration-200 hover:shadow-[0_2px_4px_rgba(45,41,38,.08),0_16px_32px_-8px_rgba(45,41,38,.22)]',
         faded && 'opacity-20',
-        selected && 'ring-4 ring-[#D99A2B]/25',
-        dropping && 'ring-4 ring-[#4F7A6B]/40',
+        selected && 'ring-4 ring-gold/25',
+        dropping && 'ring-4 ring-brand-soft/40',
       )}
-      style={{ width: CARD_W, height: CARD_H, borderColor: selected ? '#D99A2B' : color }}
+      style={{ width: CARD_W, height: CARD_H, borderColor: selected ? 'var(--gold)' : color }}
       onDoubleClick={() => canEdit && actions.rename(person.id)}
       onDragOver={(e) => {
         if (!acceptsPhoto(e)) return;
@@ -94,7 +94,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
       {show.ages && age && (
         <span
           title={dead ? `Lived ${age.years} years` : `${age.years} years old`}
-          className="absolute top-2 left-2.5 text-[11px] font-medium text-[#5E5954] tabular-nums"
+          className="text-ink-2 absolute top-2 left-2.5 text-[11px] font-medium tabular-nums"
         >
           {age.years}
         </span>
@@ -108,7 +108,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
           )}
         >
           <title>{`Profile ${percent}% complete`}</title>
-          <circle cx="10" cy="10" r="8" fill="none" stroke="#fff" strokeWidth="3" />
+          <circle cx="10" cy="10" r="8" fill="none" stroke="var(--surface)" strokeWidth="3" />
           <circle
             cx="10"
             cy="10"
@@ -127,7 +127,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             person={person}
             color={color}
             className={cn(
-              'border-0 ring-[3px] ring-white',
+              'border-0 ring-[3px] ring-surface',
               naming ? 'size-10' : 'size-16',
               dead && 'grayscale-[.35]',
             )}
@@ -136,7 +136,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             <label
               title="Add a photo, or drop one on the card"
               className={cn(
-                'absolute -right-1 -bottom-1 flex size-6 cursor-pointer items-center justify-center rounded-full border border-[#DDD8CA] bg-white text-[#6B665E] shadow-sm focus-within:ring-2 focus-within:ring-[#D99A2B] hover:text-[#2D2926]',
+                'absolute -right-1 -bottom-1 flex size-6 cursor-pointer items-center justify-center rounded-full border border-line-2 bg-surface text-ink-4 shadow-sm focus-within:ring-2 focus-within:ring-gold hover:text-ink',
                 !selected && 'opacity-0 group-hover:opacity-100 focus-within:opacity-100',
               )}
             >
@@ -165,23 +165,21 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             title={nameOf(person)}
             style={{ fontSize: nameSize(nameOf(person)) }}
             className={cn(
-              'line-clamp-2 w-full leading-[1.2] font-semibold tracking-[-0.01em] text-balance text-[#2D2926]',
-              unnamed && 'font-medium text-[#8C8782]',
+              'line-clamp-2 w-full leading-[1.2] font-semibold tracking-[-0.01em] text-balance text-ink',
+              unnamed && 'font-medium text-ink-3',
             )}
           >
             {unnamed ? (canEdit ? 'Add a name' : 'Unnamed') : fullName(person)}
           </p>
           {show.dates && lifespan(person) && (
-            <p className="mt-0.5 text-xs leading-4 text-[#5E5954] tabular-nums">
-              {lifespan(person)}
-            </p>
+            <p className="text-ink-2 mt-0.5 text-xs leading-4 tabular-nums">{lifespan(person)}</p>
           )}
           {(clan || memories > 0) && (
-            <p className="mt-1 flex max-w-full items-center gap-1 text-[10px] font-medium text-[#6B665E]">
+            <p className="text-ink-4 mt-1 flex max-w-full items-center gap-1 text-[10px] font-medium">
               {clan && (
                 <span
                   title={`Clan: ${clan}`}
-                  className="truncate rounded-full bg-[#F1EEE5] px-2 py-0.5"
+                  className="bg-surface-2 truncate rounded-full px-2 py-0.5"
                 >
                   {clan}
                 </span>
@@ -189,7 +187,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
               {memories > 0 && (
                 <span
                   title={`${memories} ${memories === 1 ? 'memory' : 'memories'}`}
-                  className="flex shrink-0 items-center gap-0.5 rounded-full bg-[#F1EEE5] px-1.5 py-0.5"
+                  className="bg-surface-2 flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5"
                 >
                   <BookHeartIcon className="size-3" /> {memories}
                 </span>
@@ -227,7 +225,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
             e.stopPropagation();
             actions.add(person, 'parent', { x: e.clientX, y: e.clientY });
           }}
-          className="nodrag absolute -top-3 left-[68%] z-10 flex size-6 items-center justify-center rounded-full border-2 border-dashed border-[#8FA79B] bg-white text-xs font-bold text-[#2F5D4A] hover:border-solid hover:bg-[#EAF0EC] focus-visible:ring-2 focus-visible:ring-[#2F5D4A] focus-visible:outline-none"
+          className="nodrag border-brand-soft bg-surface text-brand-ink hover:bg-brand-tint focus-visible:ring-brand-ink absolute -top-3 left-[68%] z-10 flex size-6 items-center justify-center rounded-full border-2 border-dashed text-xs font-bold hover:border-solid focus-visible:ring-2 focus-visible:outline-none"
         >
           ?
         </button>
@@ -247,7 +245,7 @@ function PersonCard({ data, selected }: NodeProps<PersonNode>) {
               actions.add(person, side, { x: e.clientX, y: e.clientY });
             }}
             className={cn(
-              '!flex !size-7 !cursor-pointer !items-center !justify-center !rounded-full !border-2 !border-[#D99A2B] !bg-white !text-[#A86F0E] !shadow-md hover:!bg-[#D99A2B] hover:!text-white',
+              '!flex !size-7 !cursor-pointer !items-center !justify-center !rounded-full !border-2 !border-gold !bg-surface !text-gold-ink !shadow-md hover:!bg-gold hover:!text-white',
               !selected &&
                 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100',
             )}
@@ -292,7 +290,7 @@ function NameForm({ person, surname }: { person: Person; surname: string }) {
       value={name[key]}
       onFocus={(e) => e.target.select()}
       onChange={(e) => setName({ ...name, [key]: e.target.value })}
-      className="h-[26px] w-full rounded-md border border-[#DDD8CA] bg-white px-1.5 text-center text-xs text-[#2D2926] outline-none placeholder:text-[#8C8782] focus:border-[#D99A2B] focus:ring-2 focus:ring-[#D99A2B]/25"
+      className="border-line-2 bg-surface text-ink placeholder:text-ink-3 focus:border-gold focus:ring-gold/25 h-[26px] w-full rounded-md border px-1.5 text-center text-xs outline-none focus:ring-2"
     />
   );
   return (

@@ -101,14 +101,14 @@ export function InviteForm({
   return (
     <div className="flex flex-col gap-4">
       {local && (
-        <p role="note" className="rounded-lg bg-[#F3E3D3] p-3 text-sm text-[#6B3A22]">
+        <p role="note" className="bg-clay-tint-2 text-clay-ink rounded-lg p-3 text-sm">
           Belong is running at “{window.location.hostname}”, which only this computer can open.
           Invitations won’t work for anyone else until it has an address they can reach.
         </p>
       )}
       <div>
         <Segments label="What they can do" value={role} options={ROLES} onChange={setRole} />
-        <p className="mt-1.5 text-sm text-[#5E5954]">{ROLES.find((r) => r.value === role)!.can}</p>
+        <p className="text-ink-2 mt-1.5 text-sm">{ROLES.find((r) => r.value === role)!.can}</p>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -130,22 +130,22 @@ export function InviteForm({
             <CopyIcon className="size-4" /> Copy link
           </SoftButton>
         </div>
-        <p className="text-xs text-[#5E5954]">
+        <p className="text-ink-2 text-xs">
           Send it to the family group. Anyone who has it can join until it expires.
         </p>
         {links.map((link) => (
           <div
             key={link.token}
-            className="flex flex-col gap-1 rounded-lg border border-[#DAD6C9] bg-white p-2"
+            className="border-line bg-surface flex flex-col gap-1 rounded-lg border p-2"
           >
-            <div className="flex items-center justify-between gap-2 pl-1 text-xs text-[#5E5954]">
+            <div className="text-ink-2 flex items-center justify-between gap-2 pl-1 text-xs">
               <span>
-                <strong className="font-medium text-[#2D2926]">{labelOf(link.role)}</strong>, until{' '}
+                <strong className="text-ink font-medium">{labelOf(link.role)}</strong>, until{' '}
                 {new Date(link.expires_at).toLocaleDateString()}
               </span>
               <button
                 type="button"
-                className="px-1 font-medium text-[#A65F46] hover:underline pointer-coarse:py-2.5"
+                className="text-clay px-1 font-medium hover:underline pointer-coarse:py-2.5"
                 onClick={() =>
                   attempt(async () => {
                     await linkApi.delete(treeId, link.token);
@@ -169,7 +169,7 @@ export function InviteForm({
       </div>
 
       <form
-        className="flex items-end gap-2 border-t border-[#ECEAE1] pt-4"
+        className="border-line-6 flex items-end gap-2 border-t pt-4"
         onSubmit={(e) => {
           e.preventDefault();
           attempt(invite);

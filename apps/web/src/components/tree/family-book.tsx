@@ -133,7 +133,7 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
       aria-modal="true"
       aria-label="Family book"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col bg-[#E4DFCF] md:flex-row"
+      className="bg-canvas fixed inset-0 z-50 flex flex-col md:flex-row"
     >
       <div className="flex min-h-0 flex-1 justify-center overflow-y-auto p-4 md:p-8">
         <div className="flex w-full max-w-4xl flex-col gap-5">
@@ -255,7 +255,7 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <aside className="flex max-h-[50svh] w-full flex-col border-t border-[#D6D0BE] bg-[#FBFAF5] md:max-h-none md:w-80 md:border-t-0 md:border-l">
+      <aside className="border-line-4 bg-paper-3 flex max-h-[50svh] w-full flex-col border-t md:max-h-none md:w-80 md:border-t-0 md:border-l">
         <header className="flex items-center justify-between p-4 pb-2">
           <h2 className="font-['Playfair_Display_Variable'] text-xl font-semibold">Family book</h2>
           <IconButton label="Close" onClick={onClose}>
@@ -263,26 +263,26 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
           </IconButton>
         </header>
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 pt-2">
-          <p className="text-sm leading-relaxed text-[#5E5954]">
+          <p className="text-ink-2 text-sm leading-relaxed">
             Turn this tree’s people, stories, sources and places into a printable A4 history book.
             Every chapter uses what is already on the tree.
           </p>
           <fieldset className="flex flex-col gap-2 text-sm">
-            <legend className="mb-1 text-xs font-medium text-[#5E5954]">Include in the book</legend>
+            <legend className="text-ink-2 mb-1 text-xs font-medium">Include in the book</legend>
             {OPTIONS.map(([key, label]) => (
               <label key={key} className="flex items-center gap-2">
                 <input
                   type="checkbox"
                   checked={options[key]}
                   onChange={(e) => setOptions({ ...options, [key]: e.target.checked })}
-                  className="size-4 accent-[#7D6B3D]"
+                  className="accent-olive size-4"
                 />
                 {label}
               </label>
             ))}
           </fieldset>
-          <p role="status" className="rounded-xl bg-[#EDEAD8]/60 p-3 text-sm text-[#5E5954]">
-            <strong className="text-[#2D2926]">
+          <p role="status" className="bg-surface-6/60 text-ink-2 rounded-xl p-3 text-sm">
+            <strong className="text-ink">
               {model.counts.people} {model.counts.people === 1 ? 'chapter' : 'chapters'}
             </strong>
             {model.counts.stories > 0 &&
@@ -294,7 +294,7 @@ export function FamilyBook({ onClose }: { onClose: () => void }) {
             . The cover, contents and chapters are generated as an A4 PDF.
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-2 border-t border-[#D6D0BE] p-4">
+        <div className="border-line-4 grid grid-cols-2 gap-2 border-t p-4">
           <PrimaryButton
             className="px-2 whitespace-nowrap"
             disabled={!!busy}

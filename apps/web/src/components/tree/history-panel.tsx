@@ -95,11 +95,11 @@ function DiffLine({ kind, segments }: { kind: 'old' | 'new'; segments: DiffSegme
   return (
     <div
       className={`flex gap-2 px-2 py-1 text-xs break-words whitespace-pre-wrap ${
-        old ? 'bg-[#FEF2F2]' : 'bg-[#F0FDF4]'
+        old ? 'bg-danger-bg' : 'bg-success-bg'
       }`}
     >
       <span
-        className={`shrink-0 font-mono select-none ${old ? 'text-[#991B1B]' : 'text-[#166534]'}`}
+        className={`shrink-0 font-mono select-none ${old ? 'text-danger-ink' : 'text-success-ink'}`}
       >
         {old ? '-' : '+'}
       </span>
@@ -112,8 +112,8 @@ function DiffLine({ kind, segments }: { kind: 'old' | 'new'; segments: DiffSegme
                 className={
                   segment.changed
                     ? old
-                      ? 'rounded-[2px] bg-[#FECACA] text-[#7F1D1D]'
-                      : 'rounded-[2px] bg-[#BBF7D0] text-[#14532D]'
+                      ? 'bg-danger-line text-danger-ink rounded-[2px]'
+                      : 'bg-success-line text-success-ink rounded-[2px]'
                     : ''
                 }
               >
@@ -134,11 +134,9 @@ function Changes({ changes, layout }: { changes: Record<string, unknown>; layout
         const pair = Array.isArray(value) && value.length === 2 ? value : null;
         if (!pair) {
           return (
-            <div key={key} className="overflow-hidden rounded-lg border border-[#E7E2D6] text-xs">
-              <div className="bg-[#F1EEE5] px-2 py-1 font-mono text-[10px] text-[#5E5954]">
-                {key}
-              </div>
-              <div className="bg-[#F8F6F0] px-2 py-1 break-words whitespace-pre-wrap text-[#2D2926]">
+            <div key={key} className="border-line-5 overflow-hidden rounded-lg border text-xs">
+              <div className="bg-surface-2 text-ink-2 px-2 py-1 font-mono text-[10px]">{key}</div>
+              <div className="bg-paper-3 text-ink px-2 py-1 break-words whitespace-pre-wrap">
                 {valueText(value)}
               </div>
             </div>
@@ -146,13 +144,13 @@ function Changes({ changes, layout }: { changes: Record<string, unknown>; layout
         }
         const diff = splitDiff(valueText(pair[0]), valueText(pair[1]));
         return (
-          <div key={key} className="overflow-hidden rounded-lg border border-[#E7E2D6]">
-            <div className="flex items-center justify-between bg-[#F1EEE5] px-2 py-1 font-mono text-[10px] text-[#5E5954]">
+          <div key={key} className="border-line-5 overflow-hidden rounded-lg border">
+            <div className="bg-surface-2 text-ink-2 flex items-center justify-between px-2 py-1 font-mono text-[10px]">
               <span>{key}</span>
-              <span className="text-[#8C8782]">- / +</span>
+              <span className="text-ink-3">- / +</span>
             </div>
             {layout === 'split' ? (
-              <div className="grid grid-cols-2 divide-x divide-[#E7E2D6]">
+              <div className="divide-surface-5 grid grid-cols-2 divide-x">
                 <DiffLine kind="old" segments={diff.old} />
                 <DiffLine kind="new" segments={diff.next} />
               </div>
@@ -171,15 +169,15 @@ function Changes({ changes, layout }: { changes: Record<string, unknown>; layout
 
 const statusFor = (action: string) => {
   if (/(delete|remove|revoke|cancel|reject)/.test(action)) {
-    return { code: 'D', label: 'Deleted', tone: 'bg-[#FDE2E1] text-[#991B1B]' };
+    return { code: 'D', label: 'Deleted', tone: 'bg-danger-bg-2 text-danger-ink' };
   }
   if (/(restore|unmerge)/.test(action)) {
-    return { code: 'R', label: 'Restored', tone: 'bg-[#DCE7F5] text-[#2B5B8A]' };
+    return { code: 'R', label: 'Restored', tone: 'bg-info-bg text-info-ink' };
   }
   if (/(create|add|upload|import|join|accept)/.test(action)) {
-    return { code: 'A', label: 'Added', tone: 'bg-[#DCE8E1] text-[#2F5D4A]' };
+    return { code: 'A', label: 'Added', tone: 'bg-brand-tint-2 text-brand-ink' };
   }
-  return { code: 'M', label: 'Modified', tone: 'bg-[#F5EBD3] text-[#7D6B3D]' };
+  return { code: 'M', label: 'Modified', tone: 'bg-gold-tint text-olive' };
 };
 
 function StatusBadge({ action }: { action: string }) {
@@ -196,9 +194,9 @@ function StatusBadge({ action }: { action: string }) {
 
 const actionTone = (action: string) => {
   if (/(delete|remove|revoke|cancel)/.test(action)) return 'bg-[#B45309]';
-  if (/(create|add|upload|restore|join|accept)/.test(action)) return 'bg-[#2F5D4A]';
-  if (/(update|edit|react|merge|unmerge|role)/.test(action)) return 'bg-[#7D6B3D]';
-  return 'bg-[#8C8782]';
+  if (/(create|add|upload|restore|join|accept)/.test(action)) return 'bg-brand';
+  if (/(update|edit|react|merge|unmerge|role)/.test(action)) return 'bg-olive';
+  return 'bg-ink-3';
 };
 
 function Attribution({
@@ -227,7 +225,7 @@ function Attribution({
       {tags.map((tag) => (
         <span
           key={tag}
-          className="rounded-full bg-[#ECEAE1] px-1.5 py-0.5 text-[10px] font-medium text-[#5E5954]"
+          className="bg-surface-3 text-ink-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
         >
           {tag}
         </span>
@@ -381,7 +379,7 @@ export function HistoryPanel({
           event.preventDefault();
           setQuery(draftQuery.trim());
         }}
-        className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D6D0BE] bg-white p-2 shadow-sm"
+        className="border-line-4 bg-surface flex flex-wrap items-center gap-2 rounded-xl border p-2 shadow-sm"
       >
         <Input
           value={draftQuery}
@@ -412,14 +410,14 @@ export function HistoryPanel({
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md border border-[#D6D0BE] bg-[#F8F6F0] px-2 py-1 font-mono text-[11px] font-medium text-[#5E5954]">
-                <span className="size-1.5 rounded-full bg-[#2F5D4A]" />
+              <span className="border-line-4 bg-paper-3 text-ink-2 inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] font-medium">
+                <span className="bg-brand size-1.5 rounded-full" />
                 main
               </span>
               <span>Versions</span>
             </span>
             <span className="flex items-center gap-2">
-              <span className="inline-flex rounded-lg border border-[#D6D0BE] bg-[#F8F6F0] p-0.5 text-[10px]">
+              <span className="border-line-4 bg-paper-3 inline-flex rounded-lg border p-0.5 text-[10px]">
                 {(['stacked', 'split'] as const).map((mode) => (
                   <button
                     key={mode}
@@ -427,15 +425,15 @@ export function HistoryPanel({
                     onClick={() => setLayout(mode)}
                     className={`rounded-md px-2 py-0.5 font-medium ${
                       layout === mode
-                        ? 'bg-white text-[#2D2926] shadow-sm'
-                        : 'text-[#5E5954] hover:text-[#2D2926]'
+                        ? 'bg-surface text-ink shadow-sm'
+                        : 'text-ink-2 hover:text-ink'
                     }`}
                   >
                     {mode === 'stacked' ? 'Stacked' : 'Split'}
                   </button>
                 ))}
               </span>
-              {loading && <Loader2 className="size-4 animate-spin text-[#8C8782]" />}
+              {loading && <Loader2 className="text-ink-3 size-4 animate-spin" />}
             </span>
           </CardTitle>
           <CardDescription>
@@ -446,15 +444,15 @@ export function HistoryPanel({
         </CardHeader>
         <CardContent>
           {revisions === null ? (
-            <p className="text-sm text-[#8C8782]">Loading versions…</p>
+            <p className="text-ink-3 text-sm">Loading versions…</p>
           ) : revisions.length === 0 ? (
-            <p className="text-sm text-[#8C8782]">
+            <p className="text-ink-3 text-sm">
               {query ? 'No versions match that search.' : 'No versions yet.'}
             </p>
           ) : (
             <>
               <div className="relative">
-                <span className="absolute top-2 bottom-2 left-[7px] w-px bg-[#D6D0BE]" />
+                <span className="bg-line-4 absolute top-2 bottom-2 left-[7px] w-px" />
                 <ol className="flex flex-col">
                   {revisions.map((revision) => {
                     const isCurrent = revision.id === currentRevisionId;
@@ -463,41 +461,41 @@ export function HistoryPanel({
                         <span
                           className={`absolute top-1 left-0 z-10 size-[15px] rounded-full border-2 ${
                             isCurrent
-                              ? 'border-[#2F5D4A] bg-[#2F5D4A] shadow-[0_0_0_3px_#DCE8E1]'
-                              : 'border-[#8C8782] bg-white'
+                              ? 'border-brand bg-brand shadow-[0_0_0_3px_var(--brand-tint-2)]'
+                              : 'border-ink-3 bg-surface'
                           }`}
                         />
-                        <div className="rounded-xl border border-[#ECEAE1] bg-white px-3 py-2.5">
+                        <div className="border-line-6 bg-surface rounded-xl border px-3 py-2.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <StatusBadge action={revision.action} />
                                 <code
                                   title={revision.id}
-                                  className="rounded bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[11px] text-[#5E5954]"
+                                  className="bg-surface-2 text-ink-2 rounded px-1.5 py-0.5 font-mono text-[11px]"
                                 >
                                   {revision.id.slice(0, 7)}
                                 </code>
-                                <span className="font-mono text-[11px] text-[#8C8782]">
+                                <span className="text-ink-3 font-mono text-[11px]">
                                   v{revision.revision}
                                 </span>
                                 {isCurrent && (
-                                  <span className="rounded-full bg-[#2F5D4A] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                  <span className="bg-brand rounded-full px-2 py-0.5 text-[10px] font-semibold text-white">
                                     HEAD
                                   </span>
                                 )}
-                                <strong className="text-sm text-[#2D2926]">
+                                <strong className="text-ink text-sm">
                                   {revision.actor_name || 'Someone'}
                                 </strong>
-                                <span className="text-sm text-[#2D2926]">
+                                <span className="text-ink text-sm">
                                   {revision.summary || revision.action}
                                 </span>
                               </div>
-                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5E5954]">
+                              <div className="text-ink-2 mt-1 flex flex-wrap items-center gap-2 text-xs">
                                 <time dateTime={revision.created_at}>
                                   {dateText(revision.created_at)}
                                 </time>
-                                <span className="rounded-full bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[10px] text-[#5E5954]">
+                                <span className="bg-surface-2 text-ink-2 rounded-full px-1.5 py-0.5 font-mono text-[10px]">
                                   {revision.action}
                                 </span>
                                 <Attribution entry={revision} />
@@ -532,7 +530,7 @@ export function HistoryPanel({
                   })}
                 </ol>
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-7 text-xs text-[#5E5954]">
+              <div className="text-ink-2 mt-3 flex flex-wrap items-center justify-between gap-2 pl-7 text-xs">
                 <span>Showing {revisions.length} versions</span>
                 {hasMoreRevisions && (
                   <Button
@@ -574,8 +572,8 @@ export function HistoryPanel({
                 onClick={() => setClient(value)}
                 className={`rounded-full border px-3 py-1 text-xs font-medium ${
                   client === value
-                    ? 'border-[#2F5D4A] bg-[#2F5D4A] text-white'
-                    : 'border-[#D6D0BE] bg-white text-[#5E5954] hover:text-[#2D2926]'
+                    ? 'border-brand bg-brand text-white'
+                    : 'border-line-4 bg-surface text-ink-2 hover:text-ink'
                 }`}
               >
                 {label}
@@ -586,30 +584,30 @@ export function HistoryPanel({
             </Button>
           </div>
           {audit === null ? (
-            <p className="text-sm text-[#8C8782]">Loading activity…</p>
+            <p className="text-ink-3 text-sm">Loading activity…</p>
           ) : audit.length === 0 ? (
-            <p className="text-sm text-[#8C8782]">
+            <p className="text-ink-3 text-sm">
               {query ? 'No activity matches that search.' : 'No matching activity yet.'}
             </p>
           ) : (
             <>
               <div className="relative">
-                <span className="absolute top-2 bottom-2 left-[5px] w-px bg-[#E7E2D6]" />
+                <span className="bg-surface-5 absolute top-2 bottom-2 left-[5px] w-px" />
                 <ol className="flex flex-col">
                   {audit.map((entry) => (
                     <li key={entry.id} className="relative pb-4 pl-6 last:pb-0">
                       <span
                         className={`absolute top-1.5 left-0 size-[11px] rounded-full ring-4 ring-white ${actionTone(entry.action)}`}
                       />
-                      <p className="flex flex-wrap items-center gap-2 text-sm text-[#2D2926]">
+                      <p className="text-ink flex flex-wrap items-center gap-2 text-sm">
                         <StatusBadge action={entry.action} />
                         <strong>{entry.actor_name || 'Someone'}</strong>
                         <span>{entry.summary}</span>
-                        <span className="rounded-full bg-[#F1EEE5] px-1.5 py-0.5 font-mono text-[10px] text-[#5E5954]">
+                        <span className="bg-surface-2 text-ink-2 rounded-full px-1.5 py-0.5 font-mono text-[10px]">
                           {entry.action}
                         </span>
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5E5954]">
+                      <div className="text-ink-2 mt-1 flex flex-wrap items-center gap-2 text-xs">
                         <time dateTime={entry.created_at}>{dateText(entry.created_at)}</time>
                         {entry.actor_email && <span>{entry.actor_email}</span>}
                         <Attribution entry={entry} />
@@ -619,7 +617,7 @@ export function HistoryPanel({
                   ))}
                 </ol>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pl-6 text-xs text-[#5E5954]">
+              <div className="text-ink-2 flex flex-wrap items-center justify-between gap-2 pl-6 text-xs">
                 <span>Showing {audit.length} entries</span>
                 {hasMoreAudit && (
                   <Button
